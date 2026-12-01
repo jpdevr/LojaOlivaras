@@ -81,7 +81,6 @@ const storeRoutes: Routes = [
   {
     path: 'orders/:id/details',
     canActivate: [requireLogin, requireCustomer],
-    data: { details: true },
     loadComponent: () => import('./order-page/order-page').then((module) => module.OrderPage),
   },
   {

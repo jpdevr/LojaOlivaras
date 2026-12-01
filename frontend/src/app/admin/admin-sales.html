@@ -22,65 +22,73 @@
     </div>
   </div>
 
-  @if (metricsError(); as error) {
-    <div class="arch-frame admin-panel admin-empty">
-      <p class="admin-error" role="alert">{{ error }}</p>
+  @let sales = dashboard()?.data;
+  @let max = maxRevenue();
+  <div class="panel-feedback">
+    @if (metricsError(); as error) {
+      <p class="admin-error" role="alert">{{ error }} @if (sales) { Mantendo o último período carregado. }</p>
       <button class="admin-secondary" type="button" (click)="reloadMetrics()">Tentar novamente</button>
-    </div>
-  } @else if (dashboard(); as sales) {
+    } @else if (metricsLoading()) {
+      <p role="status">{{ sales ? 'Atualizando vendas…' : 'Carregando vendas…' }}</p>
+    }
+  </div>
+  <div [attr.aria-busy]="metricsLoading()">
     <dl class="admin-metrics">
       <div class="arch-frame admin-panel">
         <dt>Pedidos no período</dt>
-        <dd>{{ number.format(sales.orderCount) }}</dd>
+        <dd>{{ sales ? number.format(sales.orderCount) : '—' }}</dd>
       </div>
       <div class="arch-frame admin-panel">
         <dt>Itens vendidos</dt>
-        <dd>{{ number.format(sales.unitsSold) }}</dd>
+        <dd>{{ sales ? number.format(sales.unitsSold) : '—' }}</dd>
       </div>
       <div class="arch-frame admin-panel">
         <dt>Faturamento</dt>
-        <dd>{{ formatBrl(sales.approvedRevenue) }}</dd>
+        <dd>{{ sales ? formatBrl(sales.approvedRevenue) : '—' }}</dd>
       </div>
       <div class="arch-frame admin-panel">
         <dt>Ticket médio</dt>
-        <dd>{{ formatBrl(sales.averageTicket) }}</dd>
+        <dd>
+          {{ sales ? formatBrl(sales.averageTicket) : '—' }}
+          <small class="ticket-hint">Faturamento dividido pela quantidade de pedidos pagos no período.</small>
+        </dd>
       </div>
     </dl>
 
     <section class="arch-frame admin-panel admin-section" aria-labelledby="sales-series">
-      <h2 id="sales-series">{{ period() === 'YEAR' ? 'Faturamento por mês' : 'Faturamento por dia' }}</h2>
-      @if (maxRevenue(); as max) {
-        <figure class="admin-chart">
-          <div class="admin-chart-scale" aria-hidden="true">
-            <span>{{ formatBrl(max) }}</span>
-            <span>{{ formatBrl(max / 2) }}</span>
-            <span>{{ formatBrl(0) }}</span>
-          </div>
-          <div class="admin-chart-columns">
-            <ul class="admin-chart-bars" [attr.aria-label]="period() === 'YEAR' ? 'Valores mensais' : 'Valores diários'">
-              @for (entry of sales.dailySales; track entry.date) {
-                <li [attr.title]="formatBucket(entry.date) + ' · ' + formatBrl(entry.revenue)">
-                  <span class="admin-visually-hidden">{{ formatBucket(entry.date) }} {{ formatBrl(entry.revenue) }}</span>
-                  <span class="admin-chart-bar" [style.height.%]="entry.revenue / max * 100" aria-hidden="true"></span>
-                </li>
-              }
-            </ul>
-            <div class="admin-chart-dates" aria-hidden="true">
-              @for (entry of sales.dailySales; track entry.date; let index = $index; let last = $last) {
-                @if (last || index % (period() === 'YEAR' ? 3 : 7) === 0 && index < sales.dailySales.length - 2) {
-                  <span>{{ formatBucket(entry.date) }}</span>
-                }
-              }
+      <h2 id="sales-series">{{ chartPeriod() === 'YEAR' ? 'Faturamento por mês' : 'Faturamento por dia' }}</h2>
+      <div class="sales-chart-content">
+        @if (sales && max > 0) {
+          <figure class="admin-chart">
+            <div class="admin-chart-scale" aria-hidden="true">
+              <span>{{ formatBrl(max) }}</span>
+              <span>{{ formatBrl(max / 2) }}</span>
+              <span>{{ formatBrl(0) }}</span>
             </div>
-          </div>
-        </figure>
-      } @else {
-        <p class="admin-empty">Sem pagamentos aprovados neste período.</p>
-      }
+            <div class="admin-chart-columns">
+              <ul class="admin-chart-bars" [attr.aria-label]="chartPeriod() === 'YEAR' ? 'Valores mensais' : 'Valores diários'">
+                @for (entry of sales.dailySales; track entry.date) {
+                  <li [attr.title]="formatBucket(entry.date) + ' · ' + formatBrl(entry.revenue)">
+                    <span class="admin-visually-hidden">{{ formatBucket(entry.date) }} {{ formatBrl(entry.revenue) }}</span>
+                    <span class="admin-chart-bar" [style.height.%]="entry.revenue / max * 100" aria-hidden="true"></span>
+                  </li>
+                }
+              </ul>
+              <div class="admin-chart-dates" aria-hidden="true">
+                @for (entry of sales.dailySales; track entry.date; let index = $index; let last = $last) {
+                  @if (last || index % (chartPeriod() === 'YEAR' ? 3 : 7) === 0 && index < sales.dailySales.length - 2) {
+                    <span>{{ formatBucket(entry.date) }}</span>
+                  }
+                }
+              </div>
+            </div>
+          </figure>
+        } @else if (sales) {
+          <p class="admin-empty">Sem pagamentos aprovados neste período.</p>
+        }
+      </div>
     </section>
-  } @else {
-    <p class="arch-frame admin-panel admin-empty" role="status">Carregando vendas…</p>
-  }
+  </div>
 
   <section class="arch-frame admin-panel admin-section sales-orders" aria-labelledby="orders-heading">
     <h2 id="orders-heading">Pedidos</h2>
@@ -111,12 +119,24 @@
       </div>
     </form>
 
-    @if (ordersError(); as error) {
-      <p class="admin-error" role="alert">{{ error }}</p>
-      <button class="admin-secondary" type="button" (click)="reloadOrders()">Tentar novamente</button>
-    } @else if (results(); as orders) {
-      @if (orders.items.length) {
-        <p class="orders-count" aria-live="polite">{{ number.format(orders.totalItems) }} {{ orders.totalItems === 1 ? 'pedido' : 'pedidos' }}</p>
+    @let orders = results();
+    <div class="panel-feedback order-feedback">
+      @if (ordersError(); as error) {
+        <p class="admin-error" role="alert">{{ error }} @if (orders) { Mantendo os resultados anteriores. }</p>
+        <button class="admin-secondary" type="button" (click)="reloadOrders()">Tentar novamente</button>
+      } @else {
+        <p role="status">
+          @if (ordersLoading()) {
+            {{ orders ? 'Atualizando pedidos…' : 'Carregando pedidos…' }}
+          } @else if (orders) {
+            {{ number.format(orders.totalItems) }} {{ orders.totalItems === 1 ? 'pedido' : 'pedidos' }}
+          }
+        </p>
+      }
+    </div>
+    <div #ordersViewport class="orders-viewport" tabindex="0" role="region" aria-label="Resultados dos pedidos"
+         [attr.aria-busy]="ordersLoading()">
+      @if (orders && orders.items.length) {
         <ul class="admin-order-list">
           @for (order of orders.items; track order.id) {
             <li class="admin-order-row">
@@ -137,22 +157,21 @@
             </li>
           }
         </ul>
-
-        @if (orders.totalPages > 1) {
-          <nav class="admin-pagination" aria-label="Páginas de pedidos">
-            <button class="admin-secondary" type="button" [disabled]="page() === 0"
-                    (click)="page.set(page() - 1)">Anterior</button>
-            <span>Página {{ page() + 1 }} de {{ orders.totalPages }}</span>
-            <button class="admin-secondary" type="button" [disabled]="page() + 1 >= orders.totalPages"
-                    (click)="page.set(page() + 1)">Próxima</button>
-          </nav>
-        }
-      } @else {
+      } @else if (orders && !ordersLoading() && !ordersError()) {
         <p class="admin-empty">Nenhum pedido encontrado.</p>
       }
-    } @else {
-      <p class="admin-empty" role="status">Carregando pedidos…</p>
-    }
+    </div>
+    <div class="order-pagination-slot">
+      @if (orders && orders.totalPages > 1) {
+        <nav class="admin-pagination" aria-label="Páginas de pedidos">
+          <button class="admin-secondary" type="button" [disabled]="ordersLoading() || displayedPage() === 0"
+                  (click)="goToPage(displayedPage() - 1)">Anterior</button>
+          <span>Página {{ displayedPage() + 1 }} de {{ orders.totalPages }}</span>
+          <button class="admin-secondary" type="button" [disabled]="ordersLoading() || displayedPage() + 1 >= orders.totalPages"
+                  (click)="goToPage(displayedPage() + 1)">Próxima</button>
+        </nav>
+      }
+    </div>
   </section>
 </div>
 

@@ -106,13 +106,12 @@ public class CheckoutService {
                     "O total do pedido ultrapassa o limite. Compre os itens em pedidos separados.");
         }
         Instant now = Instant.now();
-        Instant paymentExpiresAt = now.plus(request.paymentMethod().simulationDelay());
         String paymentReference = "SIM-" + UUID.randomUUID();
-        String paymentInstructions = paymentInstructions(request.paymentMethod(), paymentReference, total,
-                paymentExpiresAt);
+        String paymentInstructions = paymentInstructions(request.paymentMethod(), paymentReference, total);
         String cpfDigits = request.cpf().replaceAll("\\D", "");
         StoreOrderEntity order = orders.saveAndFlush(new StoreOrderEntity(user, address, cpfDigits, total, shipping,
-                paymentReference, request.paymentMethod().name(), paymentInstructions, paymentExpiresAt));
+                paymentReference, request.paymentMethod().name(), paymentInstructions,
+                now, now.plus(OrderLifecycleService.FINISH_AFTER)));
         for (CartItemEntity line : lines) {
             WandProductEntity product = productById.get(line.getProduct().getId());
             product.recordPurchase(line.getQuantity());
@@ -143,7 +142,7 @@ public class CheckoutService {
                 && "PENDING".equals(order.getPaymentStatus())
                 ? qrCodes.toDataUri(order.getPaymentInstructions())
                 : null;
-        return PaymentStatusResponse.from(order, qrCode, Instant.now());
+        return PaymentStatusResponse.from(order, qrCode);
     }
 
     @Transactional
@@ -171,11 +170,9 @@ public class CheckoutService {
         return boletoPdf.create(order, items);
     }
 
-    private String paymentInstructions(PaymentMethod method, String reference, BigDecimal total,
-                                       Instant paymentExpiresAt) {
+    private String paymentInstructions(PaymentMethod method, String reference, BigDecimal total) {
         return switch (method) {
-            case PIX -> "OLIVARAS-PIX-SIMULADO|" + reference + "|" + total.toPlainString()
-                    + "|" + paymentExpiresAt;
+            case PIX -> "OLIVARAS-PIX-SIMULADO|" + reference + "|" + total.toPlainString();
             case BOLETO -> "OLIVARAS-BOLETO-SIMULADO|" + reference;
             case CREDIT_CARD -> "OLIVARAS-CARTAO-SIMULADO|" + reference;
         };

@@ -7,7 +7,7 @@ import { API_BASE_URL } from '../core/api';
 import type { OrderDeliveryAddress, OrderLine } from '../core/checkout.service';
 
 export type SalesPeriod = 'MONTH' | 'YEAR';
-export type OrderStatus = 'CONFIRMED' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED';
+export type OrderStatus = 'CONFIRMED' | 'AWAITING_PAYMENT' | 'PAID' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED';
 export type OrderSort = 'RECENT' | 'OLDEST' | 'TOTAL_HIGH' | 'TOTAL_LOW';
 
 export interface SalesDashboard {

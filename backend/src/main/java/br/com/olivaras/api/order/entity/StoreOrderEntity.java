@@ -8,7 +8,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -33,9 +32,6 @@ public class StoreOrderEntity {
 
     @Column(name = "payment_method", nullable = false, length = 20)
     private String paymentMethod;
-
-    @Column(name = "payment_expires_at")
-    private Instant paymentExpiresAt;
 
     @Column(name = "paid_at")
     private Instant paidAt;
@@ -95,7 +91,7 @@ public class StoreOrderEntity {
 
     public StoreOrderEntity(UserEntity customer, AddressEntity address, String customerCpf, BigDecimal totalGalleons,
                             BigDecimal shippingBrl, String paymentReference, String paymentMethod, String paymentInstructions,
-                            Instant paymentExpiresAt) {
+                            Instant createdAt, Instant estimatedDeliveryAt) {
         this.customer = customer;
         this.customerCpf = customerCpf;
         this.totalGalleons = totalGalleons;
@@ -103,7 +99,8 @@ public class StoreOrderEntity {
         this.paymentReference = paymentReference;
         this.paymentMethod = paymentMethod;
         this.paymentInstructions = paymentInstructions;
-        this.paymentExpiresAt = paymentExpiresAt;
+        this.createdAt = createdAt;
+        this.estimatedDeliveryAt = estimatedDeliveryAt;
         this.recipient = address.getRecipient();
         this.zipCode = address.getZipCode();
         this.street = address.getStreet();
@@ -115,15 +112,11 @@ public class StoreOrderEntity {
         this.deliveryReference = address.getReference();
     }
 
-    @PrePersist
-    void beforeInsert() { createdAt = Instant.now(); }
-
     public UUID getId() { return id; }
     public String getStatus() { return status; }
     public String getPaymentStatus() { return paymentStatus; }
     public String getPaymentMethod() { return paymentMethod; }
     public String getPaymentReference() { return paymentReference; }
-    public Instant getPaymentExpiresAt() { return paymentExpiresAt; }
     public Instant getPaidAt() { return paidAt; }
     public Instant getEstimatedDeliveryAt() { return estimatedDeliveryAt; }
     public Instant getDeliveredAt() { return deliveredAt; }

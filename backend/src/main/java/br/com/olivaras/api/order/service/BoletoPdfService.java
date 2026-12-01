@@ -6,12 +6,10 @@ import br.com.olivaras.api.order.entity.StoreOrderEntity;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.text.Normalizer;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
+import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.text.NumberFormat;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -22,10 +20,6 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class BoletoPdfService {
-    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter
-            .ofPattern("dd/MM/yyyy HH:mm:ss z")
-            .withZone(ZoneId.of("America/Sao_Paulo"));
-
     public byte[] create(StoreOrderEntity order, List<OrderItemResponse> items) {
         List<String> lines = new ArrayList<>();
         NumberFormat reais = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR"));
@@ -33,7 +27,6 @@ public class BoletoPdfService {
         lines.add("Pedido: " + order.getId());
         lines.add("Referencia: " + order.getPaymentReference());
         lines.add("Status: " + order.getStatus() + " | Pagamento: " + order.getPaymentStatus());
-        lines.add("Vencimento simulado: " + format(order.getPaymentExpiresAt()));
         lines.add("Frete: " + reais.format(order.getShippingBrl()));
         lines.add("Valor total: " + reais.format(order.getTotalGalleons()));
         lines.add("Codigo de pagamento ficticio: " + order.getPaymentInstructions());
@@ -81,10 +74,6 @@ public class BoletoPdfService {
         } catch (IOException exception) {
             throw new IllegalStateException("Nao foi possivel gerar o boleto simulado", exception);
         }
-    }
-
-    private String format(java.time.Instant instant) {
-        return instant == null ? "N/A" : DATE_FORMAT.format(instant);
     }
 
     private String ascii(String value) {

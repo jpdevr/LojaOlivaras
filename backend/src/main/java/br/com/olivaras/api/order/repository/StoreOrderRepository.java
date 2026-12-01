@@ -15,26 +15,8 @@ public interface StoreOrderRepository extends JpaRepository<StoreOrderEntity, UU
     Optional<StoreOrderEntity> findByIdAndCustomer_Id(UUID id, UUID customerId);
     Page<StoreOrderEntity> findAllByCustomer_IdOrderByCreatedAtDesc(UUID customerId, Pageable pageable);
 
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-            update store_order
-            set payment_status = 'SIMULATED_APPROVED',
-                status = 'PROCESSING',
-                paid_at = :now,
-                estimated_delivery_at = CAST(:now AS timestamptz) + interval '1 day'
-            where payment_status = 'PENDING'
-              and payment_expires_at <= :now
-            """, nativeQuery = true)
-    int approveDueSimulatedPayments(@Param("now") Instant now);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-            update store_order
-            set status = 'DELIVERED', delivered_at = :now
-            where status in ('PROCESSING', 'SHIPPED')
-              and estimated_delivery_at <= :now
-            """, nativeQuery = true)
-    int deliverDueOrders(@Param("now") Instant now);
+    @Query(value = "select advance_order_lifecycle(cast(:now as timestamptz))", nativeQuery = true)
+    int advanceLifecycle(@Param("now") Instant now);
 
     @Modifying
     @Query("""

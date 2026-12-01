@@ -5,12 +5,14 @@ const paymentMethods: Record<string, string> = {
   LEGACY: 'Pedido antigo',
 };
 
-const orderStatuses: Record<string, string> = {
-  CONFIRMED: 'Confirmado',
-  PROCESSING: 'Em preparação',
-  SHIPPED: 'Enviado',
-  DELIVERED: 'Entregue',
-};
+export const orderSteps = [
+  { status: 'CONFIRMED', label: 'Pedido confirmado' },
+  { status: 'AWAITING_PAYMENT', label: 'Aguardando pagamento' },
+  { status: 'PAID', label: 'Pagamento aprovado' },
+  { status: 'PROCESSING', label: 'Em preparação' },
+  { status: 'SHIPPED', label: 'A caminho' },
+  { status: 'DELIVERED', label: 'Entregue' },
+] as const;
 
 const paymentStatuses: Record<string, string> = {
   PENDING: 'Aguardando pagamento',
@@ -19,6 +21,6 @@ const paymentStatuses: Record<string, string> = {
 
 export const orderLabels = {
   method: (value: string) => paymentMethods[value] ?? value,
-  status: (value: string) => orderStatuses[value] ?? value,
+  status: (value: string) => orderSteps.find((step) => step.status === value)?.label ?? value,
   payment: (value: string) => paymentStatuses[value] ?? value,
 };

@@ -43,7 +43,7 @@ public class CheckoutController {
 
     @PostMapping("/confirm")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Confirma o pedido e inicia a janela de pagamento simulado")
+    @Operation(summary = "Confirma o pedido e inicia o fluxo simulado de cinco minutos")
     public OrderResponse confirm(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CheckoutRequest request) {
         return checkout.confirm(userId(jwt), request);
     }

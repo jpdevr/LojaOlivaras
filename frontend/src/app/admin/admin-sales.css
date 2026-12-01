@@ -23,6 +23,19 @@
 }
 
 .sales-report .admin-metrics dd { font-size: clamp(1.25rem, 2.55vw, 2.05rem); }
+.sales-report .admin-metrics .ticket-hint { display: block; margin-top: 5px; color: var(--ink-soft); }
+.sales-heading { margin-bottom: 5px; }
+.panel-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-block-size: 2.5rem;
+  gap: 5px 9px;
+  padding-block: 5px;
+  color: var(--hall-ink);
+}
+.panel-feedback p { margin: 0; }
+.sales-chart-content { min-block-size: 10rem; }
 .sales-orders { margin-top: 16px; }
 
 .order-filters {
@@ -37,7 +50,15 @@
   gap: 7px;
 }
 
-.orders-count { margin: 16px 0 7px; color: var(--ink-soft); }
+.order-feedback { margin-top: 5px; color: var(--ink-soft); }
+.orders-viewport {
+  block-size: clamp(15rem, 47dvh, 29rem);
+  overflow: auto;
+  scrollbar-gutter: stable;
+  border-block-end: 1px solid var(--line);
+  padding-inline-end: 6px;
+}
+.order-pagination-slot { min-block-size: 3.5rem; }
 
 .admin-order-list, .order-history ol {
   display: grid;

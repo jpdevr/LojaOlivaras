@@ -86,6 +86,19 @@ $promotionSql | docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U $dbUser 
 
 Quando o resultado mostrar `ADMIN`, abra o [painel administrativo](http://localhost:4200/admin) e entre com o usuário `admin` e a senha cadastrada. O nome de usuário é único e aceita letras minúsculas, números, pontos, hífens e sublinhados. O e-mail cadastrado também funciona. A promoção invalida sessões anteriores da conta.
 
+### Dados para demonstração
+
+Com os contêineres ativos e as migrações aplicadas, execute na raiz do projeto.
+
+```powershell
+Get-Content -Raw -Encoding UTF8 .\backend\demo\seed.sql |
+  docker compose exec -T db sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+O [seed de demonstração](backend/demo/seed.sql) popula oito clientes fictícios com endereços e pedidos no mês atual e nos 12 anteriores, com quantidades, preços do catálogo, frete e meios de pagamento variados. Inclui pedidos pendentes, em preparação, enviados e entregues, além de históricos de pedidos e de estoque. As imagens, o estoque e as contas existentes são preservados.
+
+Entre no backoffice com seu administrador e abra **Vendas** para comparar meses e anos. Para experimentar a área do cliente, use `ana@olivaras.example.invalid` com a senha `Vitrine-demo-2026!`. Use o seed em um banco de desenvolvimento ou apresentação, pois as vendas fictícias entram nas métricas da loja. Repetir o comando preserva a primeira carga. Os exemplos mantêm as etapas em que foram carregados para demonstração. Faça um novo pedido no checkout para acompanhar o fluxo automático.
+
 ## Fluxos de uso e regras de negócio
 
 ### Vitrine e catálogo
@@ -108,15 +121,18 @@ Quando o resultado mostrar `ADMIN`, abra o [painel administrativo](http://localh
 1. Adicione produtos ao carrinho. O carrinho de visitante fica no navegador. Ao entrar como cliente, a API transfere as unidades disponíveis para a conta. A transferência tem um identificador para aceitar reenvios sem duplicar itens.
 2. Escolha a quantidade no modal de detalhes ou ajuste no carrinho. O botão do card adiciona uma unidade. O limite é de 99 unidades por produto, respeitando o estoque. O carrinho identifica cada produto com unidades em falta e pede confirmação antes de remover um item.
 3. No checkout, informe um CPF válido, o endereço e o meio de pagamento. O servidor guarda os 11 dígitos do CPF de forma privada e apaga esse dado se a conta for excluída. O frete padrão é R$ 15,00 e fica grátis a partir de R$ 150,00 em produtos. Na confirmação, a API verifica o estoque e calcula o total novamente, grava preços, frete e endereço e retira somente os itens comprados.
-4. Acompanhe o pagamento e a entrega em **Meus pedidos**. O pedido começa como `CONFIRMED` com pagamento `PENDING`. Após o prazo, o pagamento passa a `SIMULATED_APPROVED` e o pedido a `PROCESSING`. O administrador pode registrar o envio e a entrega. A simulação continua avançando pedidos em preparação ou enviados na data prevista.
+4. Abra **Meus pedidos** para acompanhar a compra. O fluxo automático leva cinco minutos desde a confirmação, com uma transição por minuto para PIX, boleto e cartão.
 
-| Meio | Prazo de aprovação | Resultado na interface |
+| Tempo desde a compra | Etapa | Status na API |
 | --- | --- | --- |
-| `PIX` | 5 minutos | QR code enquanto o pagamento está pendente. |
-| `BOLETO` | 15 minutos | Boleto para baixar em PDF. |
-| `CREDIT_CARD` | 2 minutos | Acompanhamento sem coleta de dados de cartão. |
+| Início | Pedido confirmado | `CONFIRMED` |
+| 1 min | Aguardando pagamento | `AWAITING_PAYMENT` |
+| 2 min | Pagamento aprovado | `PAID` |
+| 3 min | Em preparação | `PROCESSING` |
+| 4 min | A caminho | `SHIPPED` |
+| 5 min | Entregue | `DELIVERED` |
 
-O QR code e o boleto são fictícios. As transições ilustram o processo de compra acadêmico.
+O QR code do PIX e o boleto em PDF ficam disponíveis enquanto o pagamento está pendente. Ambos são fictícios. Após a aprovação, o administrador pode avançar manualmente o status pelo backoffice. Cada avanço fica no histórico.
 
 ### Adivinhação
 
@@ -126,10 +142,10 @@ O QR code e o boleto são fictícios. As transições ilustram o processo de com
 
 ### Administração
 
-- **Vendas** mostra pedidos, itens vendidos, faturamento e ticket médio por mês ou ano no fuso de São Paulo. Pedidos são contados pela criação. Faturamento, unidades e ticket médio consideram pagamentos aprovados. Os valores dos pedidos incluem o frete.
+- **Vendas** mostra pedidos, itens vendidos, faturamento e ticket médio por mês ou ano no fuso de São Paulo. Pedidos são contados pela criação. Faturamento e unidades consideram pagamentos aprovados. O ticket médio divide o faturamento pelo número de pedidos pagos no período. Os valores dos pedidos incluem o frete.
 - **Pedidos** podem ser consultados por número, nome do cliente ou destinatário, data e status. O painel permite atualizar o andamento, consultar o histórico de status e imprimir a etiqueta de envio em PDF.
 - **Estoque** mostra produtos ativos e ocultos em cards, com busca, filtros de disponibilidade e edição. O histórico registra cadastros, edições, ocultações, republicações e mudanças de saldo, inclusive baixas em compras. As movimentações ficam vinculadas ao produto. Ocultar um produto o retira da vitrine e preserva os pedidos.
-- O cadastro recebe nome, preço, descrição, estoque inicial e três imagens obrigatórias, com uma capa e duas fotos adicionais. O backend guarda uploads no volume Docker `wand_images`. Ao rodar a API diretamente, as fotos ficam em `./data/wand-images`. Use `WAND_IMAGE_DIRECTORY` para escolher outro diretório de upload e `WAND_FIXED_IMAGE_DIRECTORY` para apontar para as artes fixas, se necessário.
+- O cadastro recebe nome, preço, descrição, estoque inicial e três imagens obrigatórias, com uma capa e duas fotos adicionais. O formulário avisa sobre as imagens faltantes ao tentar cadastrar. O backend guarda uploads no volume Docker `wand_images`. Ao rodar a API diretamente, as fotos ficam em `./data/wand-images`. Use `WAND_IMAGE_DIRECTORY` para escolher outro diretório de upload e `WAND_FIXED_IMAGE_DIRECTORY` para apontar para as artes fixas, se necessário.
 
 ## Endpoints
 
@@ -219,7 +235,7 @@ Para criar ou editar endereço, envie `recipient`, `zipCode`, `street`, `number`
 | `GET` | `/lojaolivaras/api/checkout/shipping` | Regra de frete em reais com `standard` e `freeFrom`. |
 | `POST` | `/lojaolivaras/api/checkout/confirm` | `addressId`, `paymentMethod`, `cpf` com ou sem pontuação e `itemIds` opcional para seleção parcial. Sem `itemIds`, tenta comprar o carrinho inteiro. Cria o pedido e retorna `201`. |
 | `GET` | `/lojaolivaras/api/checkout/order/{id}` | Detalhes de pedido próprio, incluindo itens e endereço. |
-| `GET` | `/lojaolivaras/api/checkout/payment-status/{orderId}` | Estado, prazo e dados do pagamento. Inclui QR code em data URI para PIX pendente. |
+| `GET` | `/lojaolivaras/api/checkout/payment-status/{orderId}` | Etapa atual do pedido e situação do pagamento. Inclui QR code em data URI para PIX pendente. |
 | `GET` | `/lojaolivaras/api/checkout/order/{id}/boleto` | PDF de um pedido que usa boleto. |
 | `GET` | `/lojaolivaras/api/profile/orders` | Histórico em ordem decrescente de criação. `page=0` e `size=20` por padrão, com `size` de 1 a 50. |
 | `GET` | `/lojaolivaras/api/profile/orders/` | Alias do histórico com barra final. |

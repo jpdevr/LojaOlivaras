@@ -25,6 +25,7 @@ export class AdminSales {
   private readonly api = inject(AdminApi);
   private readonly destroyRef = inject(DestroyRef);
   private readonly orderDialog = viewChild.required<ElementRef<HTMLDialogElement>>('orderDialog');
+  private readonly ordersViewport = viewChild<ElementRef<HTMLDivElement>>('ordersViewport');
   private readonly dateTime = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone });
   private readonly yearMonth = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', timeZone });
   private readonly monthName = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' });
@@ -33,7 +34,7 @@ export class AdminSales {
   readonly number = new Intl.NumberFormat('pt-BR');
   readonly formatBrl = formatBrl;
   readonly labels = orderLabels;
-  readonly statuses: OrderStatus[] = ['CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED'];
+  readonly statuses: OrderStatus[] = ['CONFIRMED', 'AWAITING_PAYMENT', 'PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED'];
   readonly origins = {
     EXISTING: 'Registro anterior', CHECKOUT: 'Pedido criado', AUTOMATIC: 'Atualização automática', ADMIN: 'Administração',
   };
@@ -41,15 +42,19 @@ export class AdminSales {
   readonly period = signal<SalesPeriod>('MONTH');
   readonly month = signal(this.currentMonth);
   readonly year = signal(this.currentYear);
-  readonly dashboard = signal<SalesDashboard | null>(null);
+  readonly dashboard = signal<{ data: SalesDashboard; period: SalesPeriod } | null>(null);
+  readonly metricsLoading = signal(true);
   readonly metricsError = signal<string | null>(null);
+  readonly chartPeriod = computed(() => this.dashboard()?.period ?? this.period());
   private readonly metricsRefresh = signal(0);
-  readonly maxRevenue = computed(() => Math.max(0, ...(this.dashboard()?.dailySales ?? []).map((entry) => entry.revenue)));
+  readonly maxRevenue = computed(() => Math.max(0, ...(this.dashboard()?.data.dailySales ?? []).map((entry) => entry.revenue)));
 
   filters = defaultFilters();
   private readonly appliedFilters = signal(defaultFilters());
-  readonly page = signal(0);
+  private readonly page = signal(0);
+  readonly displayedPage = signal(0);
   readonly results = signal<AdminOrderPage | null>(null);
+  readonly ordersLoading = signal(true);
   readonly ordersError = signal<string | null>(null);
   private readonly ordersRefresh = signal(0);
 
@@ -70,10 +75,16 @@ export class AdminSales {
       const month = Number(monthValue.slice(5, 7));
       this.metricsRefresh();
       this.metricsError.set(null);
-      this.dashboard.set(null);
+      this.metricsLoading.set(true);
       const request = this.api.sales(period, year, month).subscribe({
-        next: (data) => this.dashboard.set(data),
-        error: (error: unknown) => this.metricsError.set(apiErrorMessage(error, 'Não foi possível carregar as vendas.')),
+        next: (data) => {
+          this.dashboard.set({ data, period });
+          this.metricsLoading.set(false);
+        },
+        error: (error: unknown) => {
+          this.metricsError.set(apiErrorMessage(error, 'Não foi possível carregar as vendas.'));
+          this.metricsLoading.set(false);
+        },
       });
       onCleanup(() => request.unsubscribe());
     });
@@ -83,13 +94,21 @@ export class AdminSales {
       const page = this.page();
       this.ordersRefresh();
       this.ordersError.set(null);
-      this.results.set(null);
+      this.ordersLoading.set(true);
       const request = this.api.orders(filters, page).subscribe({
         next: (data) => {
-          if (page > 0 && !data.items.length) this.page.set(Math.max(0, data.totalPages - 1));
-          else this.results.set(data);
+          if (page > 0 && !data.items.length) {
+            this.page.set(Math.max(0, data.totalPages - 1));
+            return;
+          }
+          this.results.set(data);
+          this.displayedPage.set(page);
+          this.ordersLoading.set(false);
         },
-        error: (error: unknown) => this.ordersError.set(apiErrorMessage(error, 'Não foi possível carregar os pedidos.')),
+        error: (error: unknown) => {
+          this.ordersError.set(apiErrorMessage(error, 'Não foi possível carregar os pedidos.'));
+          this.ordersLoading.set(false);
+        },
       });
       onCleanup(() => request.unsubscribe());
     });
@@ -125,11 +144,19 @@ export class AdminSales {
   applyFilters(): void {
     this.page.set(0);
     this.appliedFilters.set({ ...this.filters });
+    this.ordersViewport()?.nativeElement.scrollTo({ top: 0 });
   }
 
   clearFilters(): void {
     this.filters = defaultFilters();
     this.applyFilters();
+  }
+
+  goToPage(page: number): void {
+    const results = this.results();
+    if (!results || page < 0 || page >= results.totalPages || this.ordersLoading()) return;
+    this.page.set(page);
+    this.ordersViewport()?.nativeElement.scrollTo({ top: 0 });
   }
 
   openOrder(id: string): void {
@@ -195,7 +222,7 @@ export class AdminSales {
   formatDate(value: string): string { return this.dateTime.format(new Date(value)); }
 
   formatBucket(date: string): string {
-    return this.period() === 'YEAR'
+    return this.chartPeriod() === 'YEAR'
       ? this.monthName.format(new Date(date)).replace('.', '')
       : `${date.slice(8, 10)}/${date.slice(5, 7)}`;
   }

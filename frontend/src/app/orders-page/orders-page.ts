@@ -12,6 +12,10 @@ import { apiErrorMessage } from '../core/api';
 @Component({
   selector: 'app-orders-page',
   imports: [DatePipe, RouterLink, StoreNavigation],
+  styles: `
+    .orders-loading { min-height: 12rem; }
+    .order-history .order-action { white-space: nowrap; }
+  `,
   templateUrl: './orders-page.html',
 })
 export class OrdersPage {

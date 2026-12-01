@@ -132,7 +132,7 @@ public class AdminOrdersService {
     private List<Status> allowedStatuses(OrderSummary order) {
         if (!"SIMULATED_APPROVED".equals(order.paymentStatus())) return List.of();
         return switch (order.status()) {
-            case CONFIRMED -> List.of(Status.PROCESSING);
+            case CONFIRMED, AWAITING_PAYMENT, PAID -> List.of(Status.PROCESSING);
             case PROCESSING -> List.of(Status.SHIPPED, Status.DELIVERED);
             case SHIPPED -> List.of(Status.DELIVERED);
             case DELIVERED -> List.of();
@@ -150,7 +150,7 @@ public class AdminOrdersService {
                 row.getString("payment_method"), row.getString("payment_status"), row.getBigDecimal("total_galleons"));
     }
 
-    public enum Status { CONFIRMED, PROCESSING, SHIPPED, DELIVERED }
+    public enum Status { CONFIRMED, AWAITING_PAYMENT, PAID, PROCESSING, SHIPPED, DELIVERED }
 
     public enum Sort {
         RECENT("o.created_at DESC, o.id DESC"),

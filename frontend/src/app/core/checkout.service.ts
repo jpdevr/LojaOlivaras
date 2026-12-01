@@ -35,7 +35,6 @@ export interface OrderResponse {
   paymentReference: string;
   paymentMethod: string;
   paymentInstructions: string | null;
-  paymentExpiresAt: string | null;
   paidAt: string | null;
   estimatedDeliveryAt: string | null;
   deliveredAt: string | null;
@@ -58,14 +57,11 @@ export interface PaymentStatusResponse {
   paymentStatus: string;
   paymentReference: string;
   orderCreatedAt: string;
-  paymentExpiresAt: string | null;
   paidAt: string | null;
   estimatedDeliveryAt: string | null;
   deliveredAt: string | null;
-  secondsRemaining: number;
   paymentInstructions: string | null;
   qrCodeDataUri: string | null;
-  note: string;
 }
 
 export interface PageResponse<T> {

@@ -133,7 +133,7 @@ export class AdminInventory {
       return;
     }
     if (!editId && !this.hasCompleteGallery) {
-      this.error.set('Envie a capa e as duas imagens extras.');
+      this.error.set('Selecione a imagem de capa e as duas imagens extras para cadastrar.');
       return;
     }
     if (!this.selectedImages[0] && this.selectedImages.slice(1).some((file) => file !== null)) {

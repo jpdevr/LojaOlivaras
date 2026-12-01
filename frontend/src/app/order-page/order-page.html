@@ -1,94 +1,108 @@
-<app-store-navigation [pageTitle]="showDetails ? 'Detalhes do pedido' : 'Acompanhar pedido'" />
+<app-store-navigation pageTitle="Detalhes do pedido" />
 
 <main class="order-page page-shell">
+  <nav class="order-back" aria-label="Navegação do pedido">
+    <a class="order-action button-link etched-control" routerLink="/orders">← Voltar aos pedidos</a>
+  </nav>
+
   @if (errorMessage(); as error) {
-    <p role="alert">{{ error }}</p>
-    <a class="order-action button-link etched-control" routerLink="/orders">Meus pedidos</a>
+    <section class="order-panel">
+      <p role="alert">{{ error }}</p>
+      <button type="button" class="etched-control" (click)="retry()">Tentar novamente</button>
+    </section>
   } @else if (loading()) {
-    <p role="status">Carregando pedido…</p>
+    <section class="order-panel order-loading">
+      <p role="status">Carregando pedido…</p>
+    </section>
   } @else if (order(); as currentOrder) {
-    <section class="order-panel" aria-labelledby="order-panel-title">
-      @if (showDetails) {
-        <h2 id="order-panel-title">Dados do pedido</h2>
-      } @else {
+    <section class="order-panel order-progress-panel" aria-labelledby="order-progress-title">
+      <h2 id="order-progress-title">Andamento do pedido</h2>
+      <p class="store-visually-hidden" role="status">Etapa atual: {{ labels.status(currentOrder.status) }}</p>
+      <ol class="order-progress" aria-label="Etapas do pedido">
+        @for (step of steps; track step.status; let index = $index) {
+          <li [class.is-complete]="index < currentStep()" [attr.aria-current]="index === currentStep() ? 'step' : null">
+            <span class="order-step-marker" aria-hidden="true">{{ index < currentStep() ? '✓' : index + 1 }}</span>
+            <span>{{ step.label }}</span>
+            @if (index < currentStep()) { <span class="store-visually-hidden">concluído</span> }
+          </li>
+        }
+      </ol>
+      @if (currentStep() < 0) { <p>{{ labels.status(currentOrder.status) }}</p> }
+      @if (statusError(); as error) { <p role="alert">{{ error }}</p> }
+    </section>
+
+    <div class="order-detail-grid">
+      <section class="order-panel" aria-labelledby="order-data-title">
+        <h2 id="order-data-title">Resumo do pedido</h2>
+        <dl class="order-facts order-summary-facts">
+          <div class="order-id"><dt>Número do pedido</dt><dd>{{ currentOrder.id }}</dd></div>
+          <div class="order-id"><dt>Realizado em</dt><dd>{{ currentOrder.createdAt | date:'dd/MM/yyyy, HH:mm' }}</dd></div>
+          <div><dt>Subtotal</dt><dd>{{ formatMoney(currentOrder.totalGalleons - currentOrder.shippingBrl) }}</dd></div>
+          <div><dt>Frete</dt><dd>{{ formatMoney(currentOrder.shippingBrl) }}</dd></div>
+          <div><dt>Total</dt><dd><strong>{{ formatMoney(currentOrder.totalGalleons) }}</strong></dd></div>
+          @if (currentOrder.deliveredAt) {
+            <div class="order-id"><dt>Entregue em</dt><dd>{{ currentOrder.deliveredAt | date:'dd/MM/yyyy, HH:mm' }}</dd></div>
+          }
+        </dl>
+      </section>
+
+      <section class="order-panel order-payment-panel" [class.is-pix]="currentOrder.paymentMethod === 'PIX'"
+               aria-labelledby="order-payment-title">
+        <h2 id="order-payment-title">Pagamento</h2>
         <div class="order-payment">
-          <div>
-            <h2 id="order-panel-title">Pagamento</h2>
-            @if (statusError(); as error) { <p role="alert">{{ error }}</p> }
-            @if (currentOrder.paymentStatus === 'PENDING') {
-              @if (currentOrder.paymentExpiresAt) {
-                <p>Tempo restante <strong>{{ formatRemaining(secondsRemaining()) }}</strong></p>
-                <p>Prazo {{ currentOrder.paymentExpiresAt | date:'dd/MM/yyyy, HH:mm' }}</p>
-              }
-              @if (currentOrder.paymentMethod === 'BOLETO') {
-                <button type="button" (click)="downloadBoleto()">Baixar boleto em PDF</button>
-              }
-            } @else {
-              <p>{{ labels.payment(currentOrder.paymentStatus) }}</p>
-              @if (currentOrder.paidAt) {
-                <p>Pago em {{ currentOrder.paidAt | date:'dd/MM/yyyy, HH:mm' }}</p>
-              }
+          <dl class="order-payment-facts">
+            <div><dt>Forma</dt><dd>{{ labels.method(currentOrder.paymentMethod) }}</dd></div>
+            <div><dt>Situação</dt><dd>{{ labels.payment(currentOrder.paymentStatus) }}</dd></div>
+            <div><dt>Referência</dt><dd>{{ currentOrder.paymentReference }}</dd></div>
+            @if (currentOrder.paidAt) {
+              <div><dt>Pago em</dt><dd>{{ currentOrder.paidAt | date:'dd/MM/yyyy, HH:mm' }}</dd></div>
             }
-          </div>
-          @if (currentOrder.paymentStatus === 'PENDING' && currentOrder.paymentMethod === 'PIX') {
-            @if (qrCode(); as code) {
-              <img class="order-qr" [src]="code" alt="QR code do pedido" width="180" height="180">
+          </dl>
+
+          @if (currentOrder.paymentStatus === 'PENDING') {
+            @switch (currentOrder.paymentMethod) {
+              @case ('PIX') {
+                <div class="order-code-slot">
+                  @if (qrCode(); as code) {
+                    <img class="order-qr" [src]="code" alt="QR code de pagamento do pedido" width="180" height="180">
+                  } @else {
+                    <p>{{ statusError() ? 'QR code indisponível.' : 'Carregando QR code…' }}</p>
+                  }
+                </div>
+              }
+              @case ('BOLETO') {
+                <button type="button" class="etched-control" (click)="downloadBoleto()">Baixar boleto em PDF</button>
+              }
             }
           }
         </div>
-        <h3 class="order-summary-title">Dados do pedido</h3>
-      }
+        @if (boletoError(); as error) { <p role="alert">{{ error }}</p> }
+      </section>
 
-      <dl class="order-facts">
-        <div class="order-id"><dt>Número do pedido</dt><dd>{{ currentOrder.id }}</dd></div>
-        <div><dt>Status do pedido</dt><dd>{{ labels.status(currentOrder.status) }}</dd></div>
-        <div><dt>Status do pagamento</dt><dd>{{ labels.payment(currentOrder.paymentStatus) }}</dd></div>
-        <div class="order-id"><dt>Referência</dt><dd>{{ currentOrder.paymentReference }}</dd></div>
-        <div><dt>Forma de pagamento</dt><dd>{{ labels.method(currentOrder.paymentMethod) }}</dd></div>
-        <div><dt>Frete</dt><dd>{{ formatMoney(currentOrder.shippingBrl) }}</dd></div>
-        <div><dt>Total</dt><dd>{{ formatMoney(currentOrder.totalGalleons) }}</dd></div>
-        @if (currentOrder.deliveredAt) {
-          <div><dt>Entregue em</dt><dd>{{ currentOrder.deliveredAt | date:'dd/MM/yyyy, HH:mm' }}</dd></div>
-        } @else if (currentOrder.estimatedDeliveryAt) {
-          <div><dt>Entrega prevista</dt><dd>{{ currentOrder.estimatedDeliveryAt | date:'dd/MM/yyyy, HH:mm' }}</dd></div>
-        }
-      </dl>
+      <section class="order-panel" aria-labelledby="order-items-title">
+        <h2 id="order-items-title">Itens do pedido</h2>
+        <ul class="order-items">
+          @for (item of currentOrder.items; track $index) {
+            <li>
+              <strong>{{ item.name }}</strong>
+              <span>{{ item.quantity }} × {{ formatMoney(item.unitPriceGalleons) }} = {{ formatMoney(item.lineTotalGalleons) }}</span>
+            </li>
+          }
+        </ul>
+      </section>
 
-      <nav class="order-actions" aria-label="Navegação do pedido">
-        @if (!showDetails) {
-          <a class="order-action button-link etched-control" [routerLink]="['/orders', currentOrder.id, 'details']">Detalhes do pedido</a>
-        }
-        <a routerLink="/orders">Voltar aos pedidos</a>
-      </nav>
-    </section>
-
-    @if (showDetails) {
-      <div class="order-detail-grid">
-        <section class="order-panel" aria-labelledby="order-items-title">
-          <h2 id="order-items-title">Itens do pedido</h2>
-          <ul class="order-items">
-            @for (item of currentOrder.items; track $index) {
-              <li>
-                <strong>{{ item.name }}</strong>
-                <span>{{ item.quantity }} × {{ formatMoney(item.unitPriceGalleons) }} = {{ formatMoney(item.lineTotalGalleons) }}</span>
-              </li>
-            }
-          </ul>
+      @if (currentOrder.address; as address) {
+        <section class="order-panel" aria-labelledby="order-address-title">
+          <h2 id="order-address-title">Endereço de entrega</h2>
+          <address>
+            {{ address.recipient }}<br>
+            {{ address.street }}, {{ address.number }}@if (address.complement) {, {{ address.complement }}}<br>
+            {{ address.district }} — {{ address.city }}/{{ address.state }}<br>
+            CEP {{ address.zipCode }}
+            @if (address.reference) { <br>Referência {{ address.reference }} }
+          </address>
         </section>
-
-        @if (currentOrder.address; as address) {
-          <section class="order-panel" aria-labelledby="order-address-title">
-            <h2 id="order-address-title">Endereço de entrega</h2>
-            <address>
-              {{ address.recipient }}<br>
-              {{ address.street }}, {{ address.number }}@if (address.complement) {, {{ address.complement }}}<br>
-              {{ address.district }} — {{ address.city }}/{{ address.state }}<br>
-              CEP {{ address.zipCode }}
-              @if (address.reference) { <br>Referência: {{ address.reference }} }
-            </address>
-          </section>
-        }
-      </div>
-    }
+      }
+    </div>
   }
 </main>

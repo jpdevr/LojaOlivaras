@@ -1,11 +1,12 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { formatBrl } from '../shared/money';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { EMPTY, catchError, switchMap, takeWhile, tap, timer } from 'rxjs';
+import { EMPTY, Subject, catchError, combineLatest, distinctUntilChanged, exhaustMap, map,
+  startWith, switchMap, takeWhile, tap, timer } from 'rxjs';
 import { CheckoutService, OrderResponse } from '../core/checkout.service';
-import { orderLabels } from '../shared/order-labels';
+import { formatBrl } from '../shared/money';
+import { orderLabels, orderSteps } from '../shared/order-labels';
 import { StoreNavigation } from '../shared/store-navigation';
 import { apiErrorMessage } from '../core/api';
 
@@ -13,36 +14,29 @@ import { apiErrorMessage } from '../core/api';
   selector: 'app-order-page',
   imports: [DatePipe, RouterLink, StoreNavigation],
   templateUrl: './order-page.html',
+  styleUrl: './order-page.css',
 })
 export class OrderPage {
   readonly formatMoney = formatBrl;
   private readonly checkout = inject(CheckoutService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly reloads = new Subject<void>();
 
-  readonly showDetails = this.route.snapshot.data['details'] === true;
   readonly labels = orderLabels;
+  readonly steps = orderSteps;
   readonly order = signal<OrderResponse | null>(null);
   readonly qrCode = signal<string | null>(null);
   readonly loading = signal(true);
   readonly errorMessage = signal<string | null>(null);
   readonly statusError = signal<string | null>(null);
-  private readonly currentTime = signal(Date.now());
-  readonly secondsRemaining = computed(() => {
-    const order = this.order();
-    if (!order?.paymentExpiresAt || order.paymentStatus !== 'PENDING') return 0;
-    return Math.max(0, Math.ceil((Date.parse(order.paymentExpiresAt) - this.currentTime()) / 1000));
-  });
+  readonly boletoError = signal<string | null>(null);
+  readonly currentStep = computed(() => this.steps.findIndex((step) => step.status === this.order()?.status));
 
   constructor() {
-    if (!this.showDetails) {
-      timer(0, 1000).pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe(() => this.currentTime.set(Date.now()));
-    }
-
-    this.route.paramMap.pipe(
-      switchMap((params) => {
-        const orderId = params.get('id');
+    const orderIds = this.route.paramMap.pipe(map((params) => params.get('id')), distinctUntilChanged());
+    combineLatest([orderIds, this.reloads.pipe(startWith(undefined))]).pipe(
+      switchMap(([orderId]) => {
         if (!orderId) return EMPTY;
 
         this.loading.set(true);
@@ -50,6 +44,7 @@ export class OrderPage {
         this.order.set(null);
         this.qrCode.set(null);
         this.statusError.set(null);
+        this.boletoError.set(null);
 
         return this.checkout.getOrder(orderId).pipe(
           catchError((error: unknown) => {
@@ -61,7 +56,7 @@ export class OrderPage {
             this.order.set(order);
             this.loading.set(false);
           }),
-          switchMap((order) => this.showDetails || order.status === 'DELIVERED' ? EMPTY : this.pollPayment(orderId)),
+          switchMap((order) => order.status === 'DELIVERED' ? EMPTY : this.pollOrderStatus(orderId)),
         );
       }),
       takeUntilDestroyed(this.destroyRef),
@@ -72,7 +67,6 @@ export class OrderPage {
         ...order,
         status: status.orderStatus,
         paymentStatus: status.paymentStatus,
-        paymentExpiresAt: status.paymentExpiresAt,
         paidAt: status.paidAt,
         estimatedDeliveryAt: status.estimatedDeliveryAt,
         deliveredAt: status.deliveredAt,
@@ -80,9 +74,13 @@ export class OrderPage {
     });
   }
 
-  private pollPayment(orderId: string) {
+  retry(): void {
+    this.reloads.next();
+  }
+
+  private pollOrderStatus(orderId: string) {
     return timer(0, 5000).pipe(
-      switchMap(() => this.checkout.getPaymentStatus(orderId).pipe(
+      exhaustMap(() => this.checkout.getPaymentStatus(orderId).pipe(
         catchError((error: unknown) => {
           this.statusError.set(apiErrorMessage(error, 'Não foi possível atualizar o status do pedido.'));
           return EMPTY;
@@ -95,6 +93,7 @@ export class OrderPage {
   downloadBoleto(): void {
     const orderId = this.order()?.id;
     if (!orderId) return;
+    this.boletoError.set(null);
     this.checkout.downloadBoleto(orderId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (pdf) => {
         const url = URL.createObjectURL(pdf);
@@ -104,13 +103,7 @@ export class OrderPage {
         link.click();
         URL.revokeObjectURL(url);
       },
-      error: (error: unknown) => this.statusError.set(apiErrorMessage(error, 'Não foi possível baixar o boleto.')),
+      error: (error: unknown) => this.boletoError.set(apiErrorMessage(error, 'Não foi possível baixar o boleto.')),
     });
-  }
-
-  formatRemaining(seconds: number): string {
-    const minutes = Math.floor(seconds / 60);
-    const remainder = seconds % 60;
-    return `${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`;
   }
 }
