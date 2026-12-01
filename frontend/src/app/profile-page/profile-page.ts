@@ -19,6 +19,7 @@ function emptyAddress(): AddressRequest {
   selector: 'app-profile-page',
   imports: [FormsModule, StoreNavigation],
   templateUrl: './profile-page.html',
+  styleUrl: './profile-page.css',
 })
 export class ProfilePage {
   private readonly profile = inject(ProfileService);
@@ -27,11 +28,14 @@ export class ProfilePage {
   private readonly cepLookup = inject(CepLookupService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly addressRecipient = viewChild.required<ElementRef<HTMLInputElement>>('addressRecipient');
+  private readonly accountDeletionDialog = viewChild.required<ElementRef<HTMLDialogElement>>('accountDeletionDialog');
 
   readonly user = this.auth.getCurrentUser();
   readonly loadingProfile = signal(true);
   readonly savingProfile = signal(false);
   readonly changingPassword = signal(false);
+  readonly deletingAccount = signal(false);
+  readonly accountDeletionError = signal<string | null>(null);
   readonly loadingAddresses = signal(true);
   readonly savingAddress = signal(false);
   readonly lookingUpCep = signal(false);
@@ -49,6 +53,7 @@ export class ProfilePage {
 
   profileForm = { profileName: '', phone: '' };
   passwordForm = { currentPassword: '', newPassword: '', confirmPassword: '' };
+  accountDeletionPassword = '';
   addressForm: AddressRequest = emptyAddress();
 
   constructor() {
@@ -121,6 +126,40 @@ export class ProfilePage {
         this.changingPassword.set(false);
       },
     });
+  }
+
+  openAccountDeletion(): void {
+    this.resetAccountDeletion();
+    this.accountDeletionDialog().nativeElement.showModal();
+  }
+
+  closeAccountDeletion(): void {
+    if (!this.deletingAccount()) this.accountDeletionDialog().nativeElement.close();
+  }
+
+  resetAccountDeletion(): void {
+    this.accountDeletionPassword = '';
+    this.accountDeletionError.set(null);
+  }
+
+  deleteAccount(): void {
+    if (this.deletingAccount() || !this.accountDeletionPassword.trim()) return;
+    this.deletingAccount.set(true);
+    this.accountDeletionError.set(null);
+
+    this.profile.deleteAccount(this.accountDeletionPassword)
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: () => {
+          this.resetAccountDeletion();
+          this.accountDeletionDialog().nativeElement.close();
+          this.auth.clearSession();
+          void this.router.navigate(['/home'], { state: { accountDeleted: true }, replaceUrl: true });
+        },
+        error: (error: unknown) => {
+          this.accountDeletionError.set(apiErrorMessage(error, 'Não foi possível excluir a conta.', 'currentPassword'));
+          this.deletingAccount.set(false);
+        },
+      });
   }
 
   loadAddresses(): void {

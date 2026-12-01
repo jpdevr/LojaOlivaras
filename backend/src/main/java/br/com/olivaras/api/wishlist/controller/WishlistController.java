@@ -46,11 +46,5 @@ public class WishlistController {
         return wishlist.remove(userId(jwt), request);
     }
 
-    @PostMapping("/clear")
-    @Operation(summary = "Limpa a wishlist própria")
-    public WishlistResponse clear(@AuthenticationPrincipal Jwt jwt) {
-        return wishlist.clear(userId(jwt));
-    }
-
     private UUID userId(Jwt jwt) { return UUID.fromString(jwt.getSubject()); }
 }

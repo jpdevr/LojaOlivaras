@@ -1,6 +1,6 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { CatalogItem, CatalogService } from '../core/catalog.service';
 import { WishlistService } from '../core/wishlist.service';
@@ -19,6 +19,7 @@ export class HomePage {
   private readonly catalog = inject(CatalogService);
   private readonly wishlist = inject(WishlistService);
   private readonly destroyRef = inject(DestroyRef);
+  readonly accountDeleted = inject(Router).currentNavigation()?.extras.state?.['accountDeleted'] === true;
   readonly user = this.auth.getCurrentUser();
   readonly featuredWands = signal<CatalogItem[]>([]);
   readonly favoritesError = signal(false);

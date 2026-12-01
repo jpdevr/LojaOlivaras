@@ -63,6 +63,10 @@ export class ProfileService {
     return this.http.post<void>(`${this.profileUrl}/change-password`, request);
   }
 
+  deleteAccount(currentPassword: string): Observable<void> {
+    return this.http.post<void>(`${this.profileUrl}/deleteaccount`, { currentPassword });
+  }
+
   listAddresses(): Observable<Address[]> {
     return this.http.get<Address[]>(this.addressUrl);
   }

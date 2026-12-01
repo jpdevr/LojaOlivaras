@@ -51,13 +51,6 @@ public class WishlistService {
         return list(userId);
     }
 
-    @Transactional
-    public WishlistResponse clear(UUID userId) {
-        requireActiveUser(userId);
-        wishlist.clearForUser(userId);
-        return new WishlistResponse(java.util.List.of(), 0);
-    }
-
     private void requireActiveUser(UUID userId) {
         users.findByIdAndActiveTrue(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Conta não encontrada"));

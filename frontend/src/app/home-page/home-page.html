@@ -2,6 +2,7 @@
   <app-store-navigation [showHouseRibbon]="true" />
 
   <main class="home-page page-shell">
+  @if (accountDeleted) { <p role="status">Sua conta foi excluída.</p> }
   <section class="home-hero arch-frame" aria-labelledby="home-title">
     <div class="hero-copy">
       <h1 id="home-title"><app-store-wordmark /></h1>

@@ -23,7 +23,7 @@ public class ProfileOrdersController {
 
     public ProfileOrdersController(CheckoutService checkout) { this.checkout = checkout; }
 
-    @GetMapping({"", "/"})
+    @GetMapping
     @Operation(summary = "Lista pedidos próprios em ordem do mais recente")
     public Page<OrderResponse> list(@AuthenticationPrincipal Jwt jwt,
                                     @RequestParam(defaultValue = "0") int page,

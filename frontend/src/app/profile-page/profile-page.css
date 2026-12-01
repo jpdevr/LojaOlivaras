@@ -1,0 +1,16 @@
+.account-deletion-dialog {
+  width: min(540px, calc(100% - 28px));
+}
+
+.account-deletion-dialog h2 { margin-top: 0; }
+.account-deletion-dialog form input { display: block; }
+.account-deletion-dialog .wand-destroy-actions { margin-top: 16px; }
+
+button.account-danger:not(:disabled) {
+  color: #fff3ed;
+  background: linear-gradient(150deg, #8b252a, #4c1218);
+}
+
+button.account-danger:hover:not(:disabled) {
+  background: linear-gradient(150deg, #a72c33, #681b22);
+}

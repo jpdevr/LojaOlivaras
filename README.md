@@ -114,7 +114,7 @@ Entre no backoffice com seu administrador e abra **Vendas** para comparar meses 
 - Perfil, favoritos, adivinhação, checkout e pedidos exigem conta de cliente. Pelo perfil, o cliente edita nome e telefone e troca a senha após confirmar a atual. A troca invalida os tokens anteriores.
 - O primeiro endereço vira o padrão. O cliente pode escolher outro e a remoção do padrão promove um dos endereços restantes. O botão de CEP consulta o ViaCEP diretamente pelo navegador. O formulário também aceita preenchimento manual.
 - Favoritar o mesmo produto novamente mantém um único registro. Um produto esgotado pode continuar entre os favoritos, com a disponibilidade atual indicada.
-- A exclusão da conta pela API exige a senha atual. Ela desativa e anonimiza a conta, as varinhas pessoais e os dados de entrega dos pedidos e remove endereços, carrinho e favoritos. O histórico de compra fica preservado no banco.
+- Em **Meu perfil**, selecione **Excluir conta** e confirme com a senha atual. A exclusão desativa e anonimiza a conta, as varinhas pessoais e os dados de entrega dos pedidos e remove endereços, carrinho e favoritos. O histórico de compra fica preservado no banco.
 
 ### Carrinho, checkout e pedidos
 
@@ -190,7 +190,7 @@ Os caminhos são relativos a `http://localhost:8080`. Para testar rotas protegid
 | `GET` | `/lojaolivaras/api/profile` | Dados da própria conta. |
 | `POST` | `/lojaolivaras/api/profile/edit` | Atualiza `profileName`, `phone` ou ambos. |
 | `POST` | `/lojaolivaras/api/profile/change-password` | `currentPassword` e `newPassword`. Retorna `204`. |
-| `POST` | `/lojaolivaras/api/profile/deleteaccount` | `currentPassword`. Desativa e anonimiza a conta. Retorna `204`. Disponível por API. |
+| `POST` | `/lojaolivaras/api/profile/deleteaccount` | `currentPassword`. Desativa e anonimiza a conta após confirmação no perfil. Retorna `204`. |
 | `GET` | `/lojaolivaras/api/profile/address` | Lista os endereços próprios. |
 | `POST` | `/lojaolivaras/api/profile/address/add` | Cria endereço e retorna `201`. |
 | `POST` | `/lojaolivaras/api/profile/address/edit/{addressId}` | Substitui os dados de um endereço próprio. |
@@ -206,7 +206,6 @@ Para criar ou editar endereço, envie `recipient`, `zipCode`, `street`, `number`
 | `GET` | `/lojaolivaras/api/wishlist/list` | Lista os favoritos da conta. |
 | `POST` | `/lojaolivaras/api/wishlist/add` | `itemId` do catálogo. Salva um favorito. |
 | `POST` | `/lojaolivaras/api/wishlist/remove` | `itemId` do catálogo. Remove o favorito. |
-| `POST` | `/lojaolivaras/api/wishlist/clear` | Limpa todos os favoritos. Disponível por API. |
 | `GET` | `/lojaolivaras/api/profile/wand-divination/questions` | Dez perguntas com quatro alternativas por pergunta. |
 | `GET` | `/lojaolivaras/api/profile/wand-divination` | Varinha pessoal atual ou `204` se ainda não houver uma. |
 | `POST` | `/lojaolivaras/api/profile/wand-divination` | `answers`, lista de dez índices de `0` a `3` na ordem das perguntas. Retorna a varinha pessoal. |
@@ -238,7 +237,6 @@ Para criar ou editar endereço, envie `recipient`, `zipCode`, `street`, `number`
 | `GET` | `/lojaolivaras/api/checkout/payment-status/{orderId}` | Etapa atual do pedido e situação do pagamento. Inclui QR code em data URI para PIX pendente. |
 | `GET` | `/lojaolivaras/api/checkout/order/{id}/boleto` | PDF de um pedido que usa boleto. |
 | `GET` | `/lojaolivaras/api/profile/orders` | Histórico em ordem decrescente de criação. `page=0` e `size=20` por padrão, com `size` de 1 a 50. |
-| `GET` | `/lojaolivaras/api/profile/orders/` | Alias do histórico com barra final. |
 
 ### Administração
 

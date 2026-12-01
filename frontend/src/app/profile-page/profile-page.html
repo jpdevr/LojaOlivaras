@@ -161,4 +161,39 @@
       </form>
     </section>
   </div>
+
+  <section aria-labelledby="profile-account-deletion-title">
+    <h2 id="profile-account-deletion-title">Excluir conta</h2>
+    <p>Encerre permanentemente o acesso à sua conta.</p>
+    <button class="account-danger" type="button" aria-haspopup="dialog"
+            [disabled]="loadingProfile() || savingProfile() || changingPassword() || addressBusy() || deletingAccount()"
+            (click)="openAccountDeletion()">Excluir minha conta</button>
+  </section>
+
+  <dialog #accountDeletionDialog class="wand-dialog account-deletion-dialog"
+          aria-labelledby="account-deletion-title" aria-describedby="account-deletion-warning"
+          (close)="resetAccountDeletion()" (cancel)="$event.preventDefault(); closeAccountDeletion()">
+    <div class="wand-dialog-frame arch-frame">
+      <h2 id="account-deletion-title">Excluir sua conta?</h2>
+      <p id="account-deletion-warning">
+        Esta ação é irreversível. Você perde o acesso à conta e às suas varinhas pessoais.
+        Seus endereços, carrinho e favoritos serão removidos. Os pedidos ficam no histórico da loja,
+        com os dados de entrega anonimizados e o CPF removido.
+      </p>
+      <form (ngSubmit)="deleteAccount()" #deletionForm="ngForm">
+        <label for="account-deletion-password">Confirme sua senha atual</label>
+        <input id="account-deletion-password" name="currentPassword" type="password"
+               autocomplete="current-password" required maxlength="72" [(ngModel)]="accountDeletionPassword"
+               [readonly]="deletingAccount()">
+        @if (accountDeletionError(); as error) { <p role="alert">{{ error }}</p> }
+        <div class="wand-destroy-actions">
+          <button type="button" autofocus [disabled]="deletingAccount()" (click)="closeAccountDeletion()">Cancelar</button>
+          <button class="account-danger" type="submit"
+                  [disabled]="deletingAccount() || deletionForm.invalid || !accountDeletionPassword.trim()">
+            {{ deletingAccount() ? 'Excluindo conta...' : 'Excluir definitivamente' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </dialog>
 </main>
