@@ -45,7 +45,8 @@
         <div><dt>Status do pagamento</dt><dd>{{ labels.payment(currentOrder.paymentStatus) }}</dd></div>
         <div class="order-id"><dt>Referência</dt><dd>{{ currentOrder.paymentReference }}</dd></div>
         <div><dt>Forma de pagamento</dt><dd>{{ labels.method(currentOrder.paymentMethod) }}</dd></div>
-        <div><dt>Total</dt><dd>{{ currentOrder.totalGalleons }} galeões</dd></div>
+        <div><dt>Frete</dt><dd>{{ formatMoney(currentOrder.shippingBrl) }}</dd></div>
+        <div><dt>Total</dt><dd>{{ formatMoney(currentOrder.totalGalleons) }}</dd></div>
         @if (currentOrder.deliveredAt) {
           <div><dt>Entregue em</dt><dd>{{ currentOrder.deliveredAt | date:'dd/MM/yyyy, HH:mm' }}</dd></div>
         } @else if (currentOrder.estimatedDeliveryAt) {
@@ -54,12 +55,10 @@
       </dl>
 
       <nav class="order-actions" aria-label="Navegação do pedido">
-        @if (showDetails) {
-          <a class="order-action button-link etched-control" [routerLink]="['/orders', currentOrder.id]">Acompanhar pedido</a>
-        } @else {
+        @if (!showDetails) {
           <a class="order-action button-link etched-control" [routerLink]="['/orders', currentOrder.id, 'details']">Detalhes do pedido</a>
         }
-        <a routerLink="/orders">Meus pedidos</a>
+        <a routerLink="/orders">Voltar aos pedidos</a>
       </nav>
     </section>
 
@@ -71,7 +70,7 @@
             @for (item of currentOrder.items; track $index) {
               <li>
                 <strong>{{ item.name }}</strong>
-                <span>{{ item.quantity }} × {{ item.unitPriceGalleons }} = {{ item.lineTotalGalleons }} galeões</span>
+                <span>{{ item.quantity }} × {{ formatMoney(item.unitPriceGalleons) }} = {{ formatMoney(item.lineTotalGalleons) }}</span>
               </li>
             }
           </ul>

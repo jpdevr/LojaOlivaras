@@ -21,5 +21,9 @@ export class DivinationService {
 
   reveal(answers: number[]) { return this.http.post<PersonalWand>(this.url, { answers }); }
 
-  destroy(wandId: string) { return this.http.delete<void>(`${this.url}/${wandId}`); }
+  archive() { return this.http.get<PersonalWand[]>(`${this.url}/archive`); }
+
+  archiveCurrent(wandId: string) { return this.http.delete<void>(`${this.url}/${wandId}`); }
+
+  restore(wandId: string) { return this.http.post<PersonalWand>(`${this.url}/${wandId}/restore`, {}); }
 }

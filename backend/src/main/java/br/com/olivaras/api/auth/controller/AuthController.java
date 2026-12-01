@@ -1,5 +1,6 @@
 package br.com.olivaras.api.auth.controller;
 
+import br.com.olivaras.api.auth.dto.AdminLoginRequest;
 import br.com.olivaras.api.auth.dto.LoginRequest;
 import br.com.olivaras.api.auth.dto.LoginResponse;
 import br.com.olivaras.api.auth.dto.RegisterRequest;
@@ -34,5 +35,11 @@ public class AuthController {
     @Operation(summary = "Autentica por e-mail e senha")
     public LoginResponse login(@Valid @RequestBody LoginRequest request) {
         return authService.login(request);
+    }
+
+    @PostMapping("/admin/login")
+    @Operation(summary = "Autentica um administrador por nome de usuário ou e-mail e senha")
+    public LoginResponse adminLogin(@Valid @RequestBody AdminLoginRequest request) {
+        return authService.adminLogin(request);
     }
 }

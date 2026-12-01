@@ -8,6 +8,7 @@ const paymentMethods: Record<string, string> = {
 const orderStatuses: Record<string, string> = {
   CONFIRMED: 'Confirmado',
   PROCESSING: 'Em preparação',
+  SHIPPED: 'Enviado',
   DELIVERED: 'Entregue',
 };
 

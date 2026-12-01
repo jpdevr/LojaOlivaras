@@ -1,15 +1,14 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormsModule } from '@angular/forms';
+import { defaultProductSort } from '../core/catalog.service';
 import { WishlistService } from '../core/wishlist.service';
+import { ProductSortControls } from '../shared/product-sort-controls';
 import { StoreNavigation } from '../shared/store-navigation';
 import { WandCard } from '../shared/wand-card';
 
-type WishlistSort = 'name' | 'price-ascending' | 'price-descending';
-
 @Component({
   selector: 'app-wishlist-page',
-  imports: [FormsModule, StoreNavigation, WandCard],
+  imports: [ProductSortControls, StoreNavigation, WandCard],
   templateUrl: './wishlist-page.html',
 })
 export class WishlistPage {
@@ -18,31 +17,23 @@ export class WishlistPage {
 
   readonly items = this.wishlist.items;
   readonly loading = signal(true);
-  readonly sortBy = signal<WishlistSort>('name');
+  readonly sort = signal(defaultProductSort);
   readonly errorMessage = signal<string | null>(null);
+  private readonly collator = new Intl.Collator('pt-BR', { sensitivity: 'base' });
 
   readonly sortedItems = computed(() => {
-    const items = [...this.items()];
-    switch (this.sortBy()) {
-      case 'price-ascending':
-        return items.sort((first, second) => first.priceGalleons - second.priceGalleons
-          || first.name.localeCompare(second.name, 'pt-BR'));
-      case 'price-descending':
-        return items.sort((first, second) => second.priceGalleons - first.priceGalleons
-          || first.name.localeCompare(second.name, 'pt-BR'));
-      default:
-        return items.sort((first, second) => first.name.localeCompare(second.name, 'pt-BR'));
-    }
+    const { sortBy, nameDirection, priceDirection } = this.sort();
+    const nameMultiplier = nameDirection === 'ASC' ? 1 : -1;
+    const priceMultiplier = priceDirection === 'ASC' ? 1 : -1;
+    return [...this.items()].sort((first, second) => {
+      const name = nameMultiplier * this.collator.compare(first.name, second.name);
+      const price = priceMultiplier * (first.priceGalleons - second.priceGalleons);
+      return (sortBy === 'name' ? name || price : price || name) || first.itemId.localeCompare(second.itemId);
+    });
   });
 
   constructor() {
-    this.wishlist.load().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => this.loading.set(false),
-      error: () => {
-        this.errorMessage.set('Não foi possível carregar sua wishlist. Tente novamente.');
-        this.loading.set(false);
-      },
-    });
+    this.retry();
   }
 
   retry(): void {

@@ -70,6 +70,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/health", "/actuator/health",
                                 "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
                                 "/lojaolivaras/api/auth/register", "/lojaolivaras/api/auth/login",
+                                "/lojaolivaras/api/auth/admin/login",
                                 "/lojaolivaras/api/catalogo/**")
                         .permitAll()
                         .requestMatchers("/lojaolivaras/api/admin/**").hasRole("ADMIN")

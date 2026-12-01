@@ -93,7 +93,8 @@ public final class WandQuiz {
         Core core = Core.values()[strongest(coreVotes, answers.get(5))];
         BigDecimal length = STARTING_LENGTH.add(LENGTH_STEP.multiply(BigDecimal.valueOf(answers.get(8))));
         int artNumber = wood.ordinal() * coreVotes.length + core.ordinal() + 1;
-        String imageUrl = String.format(Locale.ROOT, "/assets/wands/personalizadas/varinha-%02d.webp", artNumber);
+        String imageUrl = String.format(Locale.ROOT,
+                "/lojaolivaras/api/catalogo/imagens/fixas/personalizadas/varinha-%02d.webp", artNumber);
         return WandProductEntity.personalWand(customerId, ownerName, wood.material, core.material,
                 length, FLEXIBILITIES.get(answers.get(9)), wood.description + " " + core.description, imageUrl);
     }

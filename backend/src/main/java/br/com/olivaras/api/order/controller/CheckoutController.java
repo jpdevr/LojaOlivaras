@@ -6,6 +6,7 @@ import br.com.olivaras.api.order.dto.CheckoutRequest;
 import br.com.olivaras.api.order.dto.OrderResponse;
 import br.com.olivaras.api.order.dto.PaymentStatusResponse;
 import br.com.olivaras.api.order.service.CheckoutService;
+import br.com.olivaras.api.order.service.ShippingPolicy;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -52,6 +53,10 @@ public class CheckoutController {
     public List<AddressResponse> addresses(@AuthenticationPrincipal Jwt jwt) {
         return addresses.list(userId(jwt));
     }
+
+    @GetMapping("/shipping")
+    @Operation(summary = "Consulta a regra de frete em reais")
+    public ShippingPolicy shipping() { return ShippingPolicy.STORE; }
 
     @GetMapping("/order/{id}")
     @Operation(summary = "Consulta um pedido da conta autenticada")

@@ -1,20 +1,16 @@
 package br.com.olivaras.api.catalog.controller;
 
 import br.com.olivaras.api.catalog.dto.CatalogItemResponse;
-import br.com.olivaras.api.catalog.service.CatalogImageStorage;
 import br.com.olivaras.api.catalog.service.CatalogService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
-import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
-import org.springframework.http.CacheControl;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,11 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Catálogo", description = "Consulta pública de varinhas disponíveis na loja")
 public class CatalogController {
     private final CatalogService catalog;
-    private final CatalogImageStorage images;
-
-    public CatalogController(CatalogService catalog, CatalogImageStorage images) {
+    public CatalogController(CatalogService catalog) {
         this.catalog = catalog;
-        this.images = images;
     }
 
     @GetMapping("/list-item")
@@ -43,15 +36,30 @@ public class CatalogController {
     }
 
     @GetMapping("/search")
-    @Operation(summary = "Busca varinhas por texto, madeira ou núcleo")
+    @Operation(summary = "Busca, filtra e ordena as varinhas do catálogo")
     public Page<CatalogItemResponse> search(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String wood,
             @RequestParam(required = false) String core,
+            @RequestParam(required = false) String flexibility,
+            @RequestParam(required = false) String maker,
+            @RequestParam(required = false) String canonTier,
+            @RequestParam(defaultValue = "false") boolean onlyAvailable,
+            @RequestParam(defaultValue = "false") boolean exactAttributes,
+            @RequestParam(required = false) BigDecimal minPrice,
+            @RequestParam(required = false) BigDecimal maxPrice,
+            @RequestParam(defaultValue = "name") String sortBy,
+            @RequestParam(defaultValue = "ASC") Sort.Direction nameDirection,
+            @RequestParam(defaultValue = "ASC") Sort.Direction priceDirection,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return catalog.search(q, wood, core, page, size);
+        return catalog.search(new CatalogService.SearchFilters(q, wood, core, flexibility, maker, canonTier,
+                onlyAvailable, exactAttributes, minPrice, maxPrice, sortBy, nameDirection, priceDirection), page, size);
     }
+
+    @GetMapping("/filters")
+    @Operation(summary = "Lista as opções de filtro de varinhas ativas")
+    public CatalogService.FilterOptions filters() { return catalog.filterOptions(); }
 
     @GetMapping("/item-detail/{id}")
     @ResponseStatus(HttpStatus.OK)
@@ -62,13 +70,4 @@ public class CatalogController {
     @Operation(summary = "Lista até três varinhas com características em comum")
     public List<CatalogItemResponse> related(@PathVariable UUID id) { return catalog.related(id); }
 
-    @GetMapping("/imagens/{id}.{extension:jpg|png}")
-    @Operation(summary = "Exibe uma imagem local cadastrada no estoque")
-    public ResponseEntity<Resource> image(@PathVariable UUID id, @PathVariable String extension) {
-        MediaType type = "png".equals(extension) ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG;
-        return ResponseEntity.ok()
-                .contentType(type)
-                .cacheControl(CacheControl.maxAge(30, TimeUnit.DAYS).cachePublic())
-                .body(images.load(id, extension));
-    }
 }

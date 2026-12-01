@@ -1,6 +1,6 @@
 import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { finalize, forkJoin, map, of, switchMap, timer } from 'rxjs';
 import { CartService } from '../core/cart.service';
 import { DivinationQuestion, DivinationService, PersonalWand } from '../core/divination.service';
@@ -8,10 +8,11 @@ import { StoreIcon } from '../shared/store-icon';
 import { StoreNavigation } from '../shared/store-navigation';
 import { WandImage } from '../shared/wand-image';
 import { apiErrorMessage } from '../core/api';
+import { formatBrl } from '../shared/money';
 
 @Component({
   selector: 'app-divination-page',
-  imports: [RouterLink, StoreIcon, StoreNavigation, WandImage],
+  imports: [StoreIcon, StoreNavigation, WandImage],
   templateUrl: './divination-page.html',
 })
 export class DivinationPage {
@@ -21,7 +22,7 @@ export class DivinationPage {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly title = viewChild<ElementRef<HTMLElement>>('stageTitle');
-  private readonly destroyDialog = viewChild<ElementRef<HTMLDialogElement>>('destroyDialog');
+  private readonly archiveDialog = viewChild<ElementRef<HTMLDialogElement>>('archiveDialog');
   private readonly numberFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
   private readonly answers = signal<number[]>([]);
 
@@ -35,12 +36,27 @@ export class DivinationPage {
   readonly revealing = signal(false);
   readonly justRevealed = signal(false);
   readonly adding = signal(false);
-  readonly destroying = signal(false);
+  readonly archiving = signal(false);
+  readonly savedWands = signal<PersonalWand[]>([]);
+  readonly historyError = signal<string | null>(null);
+  readonly restoring = signal(false);
+  readonly formatMoney = formatBrl;
   readonly loadError = signal<string | null>(null);
   readonly actionError = signal<string | null>(null);
-  readonly destroyError = signal<string | null>(null);
+  readonly archiveError = signal<string | null>(null);
 
-  constructor() { this.load(); }
+  constructor() {
+    this.load();
+    this.loadArchive();
+  }
+
+  loadArchive(): void {
+    this.historyError.set(null);
+    this.api.archive().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (wands) => this.savedWands.set(wands),
+      error: (error: unknown) => this.historyError.set(apiErrorMessage(error, 'Não foi possível consultar as varinhas guardadas.')),
+    });
+  }
 
   load(focus = false): void {
     this.loading.set(true);
@@ -108,7 +124,7 @@ export class DivinationPage {
   }
 
   addToCart(wand: PersonalWand): void {
-    if (!wand.available || this.adding() || this.destroying()) return;
+    if (!wand.available || this.adding() || this.archiving()) return;
     this.adding.set(true);
     this.actionError.set(null);
     this.cart.getCart().pipe(
@@ -123,30 +139,30 @@ export class DivinationPage {
     });
   }
 
-  askToDestroy(): void {
-    if (this.adding() || this.destroying()) return;
-    this.destroyError.set(null);
-    this.destroyDialog()?.nativeElement.showModal();
+  askToArchive(): void {
+    if (this.adding() || this.archiving()) return;
+    this.archiveError.set(null);
+    this.archiveDialog()?.nativeElement.showModal();
   }
 
-  cancelDestruction(event?: Event): void {
-    if (this.destroying()) {
+  cancelArchive(event?: Event): void {
+    if (this.archiving()) {
       event?.preventDefault();
     } else {
-      this.destroyDialog()?.nativeElement.close();
+      this.archiveDialog()?.nativeElement.close();
     }
   }
 
-  destroyWand(wandId: string): void {
-    if (this.destroying()) return;
-    this.destroyError.set(null);
-    this.destroying.set(true);
-    this.api.destroy(wandId).pipe(
+  archiveWand(wandId: string): void {
+    if (this.archiving()) return;
+    this.archiveError.set(null);
+    this.archiving.set(true);
+    this.api.archiveCurrent(wandId).pipe(
       takeUntilDestroyed(this.destroyRef),
-      finalize(() => this.destroying.set(false)),
+      finalize(() => this.archiving.set(false)),
     ).subscribe({
       next: () => {
-        this.destroyDialog()?.nativeElement.close();
+        this.archiveDialog()?.nativeElement.close();
         this.cart.refreshTotal();
         this.wand.set(null);
         this.started.set(false);
@@ -155,8 +171,26 @@ export class DivinationPage {
         this.justRevealed.set(false);
         this.actionError.set(null);
         this.load(true);
+        this.loadArchive();
       },
-      error: (error: unknown) => this.destroyError.set(apiErrorMessage(error, 'Não foi possível destruir a varinha. Tente novamente.')),
+      error: (error: unknown) => this.archiveError.set(apiErrorMessage(error, 'Não foi possível guardar a varinha. Tente novamente.')),
+    });
+  }
+
+  restoreWand(wandId: string): void {
+    if (this.restoring() || this.wand() || this.started()) return;
+    this.restoring.set(true);
+    this.historyError.set(null);
+    this.api.restore(wandId).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.restoring.set(false)),
+    ).subscribe({
+      next: (wand) => {
+        this.wand.set(wand);
+        this.savedWands.update((wands) => wands.filter(({ id }) => id !== wand.id));
+        this.focusStage();
+      },
+      error: (error: unknown) => this.historyError.set(apiErrorMessage(error, 'Não foi possível recuperar a varinha.')),
     });
   }
 

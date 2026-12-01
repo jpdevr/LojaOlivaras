@@ -150,11 +150,6 @@
           <input id="address-state" name="state" type="text" autocomplete="address-level1"
                  required pattern="^[A-Za-z]{2}$" maxlength="2" [(ngModel)]="addressForm.state">
         </p>
-        <p>
-          <label for="address-reference">Referência para entrega</label><br>
-          <input id="address-reference" name="reference" type="text" maxlength="160"
-                 [(ngModel)]="addressForm.reference">
-        </p>
         <div class="address-actions">
           <button type="submit" [disabled]="addressBusy() || addressFormElement.invalid">
             {{ savingAddress() ? 'Salvando...' : (editingAddressId() ? 'Salvar endereço' : 'Adicionar endereço') }}

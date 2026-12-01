@@ -1,13 +1,37 @@
-<div class="admin-heading">
+<div class="admin-heading admin-stock-heading">
   <h1>Estoque</h1>
-  <button class="admin-primary" type="button" (click)="beginCreate()">Nova varinha</button>
+  <div class="admin-stock-actions">
+    <button class="admin-secondary" type="button" (click)="beginHistory()">Movimentações</button>
+    <button class="admin-primary" type="button" (click)="beginWand()">Nova varinha</button>
+  </div>
 </div>
 
-<form class="admin-filter" (ngSubmit)="filter()" role="search">
-  <label class="admin-visually-hidden" for="stock-search">Buscar por nome</label>
-  <input id="stock-search" type="search" name="search" placeholder="Buscar por nome" maxlength="160" [(ngModel)]="search" />
+<form class="admin-filter admin-stock-filter" (ngSubmit)="filter()" role="search" aria-label="Filtrar estoque">
+  <label>
+    <span>Buscar varinha</span>
+    <input type="search" name="search" placeholder="Nome da varinha" maxlength="160" [(ngModel)]="search">
+  </label>
+  <label>
+    <span>Disponibilidade</span>
+    <select name="availability" [ngModel]="availability" (ngModelChange)="availability = $event; filter()">
+      <option value="ALL">Todas</option>
+      <option value="AVAILABLE">Disponíveis</option>
+      <option value="LOW">Estoque baixo</option>
+      <option value="OUT">Esgotadas</option>
+      <option value="HIDDEN">Ocultas</option>
+    </select>
+  </label>
+  <label>
+    <span>Ordenar por</span>
+    <select name="sort" [ngModel]="sort" (ngModelChange)="sort = $event; filter()">
+      <option value="NAME">Nome</option>
+      <option value="PRICE">Menor preço</option>
+      <option value="STOCK">Menor estoque</option>
+    </select>
+  </label>
   <button class="admin-secondary" type="submit">Buscar</button>
 </form>
+
 @if (message()) { <p class="admin-feedback" role="status">{{ message() }}</p> }
 
 @if (loadFailed()) {
@@ -17,31 +41,36 @@
   </div>
 } @else if (stock(); as result) {
   @if (result.items.length) {
-    <div class="arch-frame admin-panel admin-section">
-      <div class="admin-scroll" tabindex="0" role="region" aria-label="Tabela de estoque">
-        <table class="admin-table">
-          <thead><tr><th scope="col">Varinha</th><th scope="col">Preço</th><th scope="col">Unidades</th><th scope="col">Ações</th></tr></thead>
-          <tbody>
-            @for (item of result.items; track item.id) {
-              <tr>
-                <th scope="row">{{ item.name }} @if (!item.active) { <small>Inativa</small> }</th>
-                <td>{{ number.format(item.priceGalleons) }} galeões</td>
-                <td><span [class.admin-low]="item.stock < 5">{{ number.format(item.stock) }}</span></td>
-                <td>
-                  <button class="admin-secondary" type="button" [attr.aria-label]="'Ajustar estoque de ' + item.name"
-                          (click)="beginAdjustment(item)">Ajustar</button>
-                </td>
-              </tr>
+    <ul class="admin-stock-grid">
+      @for (item of result.items; track item.id) {
+        <li class="arch-frame admin-panel admin-stock-card" [class.admin-stock-card-out]="item.active && !item.stock">
+          <app-wand-image class="wand-product-image" [name]="item.name" [imageUrl]="item.imageUrl ?? null" />
+          <h2>{{ item.name }}</h2>
+          <div class="admin-stock-summary">
+            <strong>{{ money(item.priceGalleons) }}</strong>
+            @if (!item.active) { <span>Oculta</span> }
+            @if (!item.stock) {
+              <span class="admin-stock-badge admin-low">Esgotada</span>
+            } @else if (item.stock < 5) {
+              <span class="admin-stock-badge admin-low">Estoque baixo · {{ item.stock }}</span>
+            } @else {
+              <span>{{ item.stock }} em estoque</span>
             }
-          </tbody>
-        </table>
-      </div>
-    </div>
+          </div>
+          <div class="admin-stock-actions">
+            <button class="admin-secondary" type="button" (click)="beginWand(item)">Editar</button>
+            <button class="admin-secondary" type="button" (click)="beginAdjustment(item)">Ajustar estoque</button>
+            <button class="admin-secondary" type="button" (click)="beginVisibility(item)">{{ item.active ? 'Ocultar' : 'Publicar' }}</button>
+            <button class="admin-secondary" type="button" (click)="beginHistory(item)">Histórico</button>
+          </div>
+        </li>
+      }
+    </ul>
     @if (result.totalPages > 1) {
       <nav class="admin-pagination" aria-label="Páginas do estoque">
         <button class="admin-secondary" type="button" [disabled]="criteria().page === 0"
                 (click)="goToPage(criteria().page - 1)">Anterior</button>
-        <span>Página {{ criteria().page + 1 }} de {{ result.totalPages }}</span>
+        <span>{{ criteria().page + 1 }} de {{ result.totalPages }}</span>
         <button class="admin-secondary" type="button" [disabled]="criteria().page + 1 >= result.totalPages"
                 (click)="goToPage(criteria().page + 1)">Próxima</button>
       </nav>
@@ -53,44 +82,77 @@
   <p class="arch-frame admin-panel admin-empty" role="status">Carregando estoque…</p>
 }
 
-<dialog #editorDialog class="arch-frame admin-editor" aria-labelledby="stock-editor-title"
-        (close)="editor.set(null)" (cancel)="saving() && $event.preventDefault()">
+<dialog #stockDialog class="arch-frame admin-editor admin-stock-editor" aria-labelledby="stock-editor-title"
+        (close)="editor.set(null)" (cancel)="saving() && $event.preventDefault()" (click)="closeFromOutside($event)">
   @if (editor(); as current) {
-    @if (current.type === 'create') {
-      <form class="admin-editor-form" #newWandForm="ngForm" (ngSubmit)="saveWand()">
-        <h2 id="stock-editor-title">Nova varinha</h2>
+    <header class="admin-stock-editor-heading">
+      <h2 id="stock-editor-title">
+        @switch (current.type) {
+          @case ('create') { Nova varinha }
+          @case ('edit') { Editar varinha }
+          @case ('adjust') { Ajustar estoque }
+          @case ('visibility') { {{ current.item.active ? 'Ocultar varinha' : 'Publicar varinha' }} }
+          @case ('history') { {{ current.item ? 'Histórico da varinha' : 'Movimentações do estoque' }} }
+        }
+      </h2>
+      <button class="admin-secondary" type="button" aria-label="Fechar" (click)="cancel()" [disabled]="saving()">×</button>
+    </header>
+
+    @if (current.type === 'create' || current.type === 'edit') {
+      <form class="admin-editor-form" #wandForm="ngForm" (ngSubmit)="saveWand(current.type === 'edit' ? current.item.id : undefined)">
         <div class="admin-fields">
-          <label class="admin-wide">Nome <input name="name" required maxlength="160" [(ngModel)]="draft.name" /></label>
-          <label>Preço em galeões <input name="price" type="number" min="0" max="9999999999.99" step="0.01"
-                                        required [(ngModel)]="draft.priceGalleons" /></label>
-          <label>Quantidade inicial <input name="stock" type="number" min="0" max="2147483647" step="1"
-                                           required [(ngModel)]="draft.stock" /></label>
-          <label>Madeira <input name="wood" maxlength="80" [(ngModel)]="draft.wood" /></label>
-          <label>Núcleo <input name="core" maxlength="120" [(ngModel)]="draft.core" /></label>
-          <label>Comprimento em polegadas <input name="length" type="number" min="0.01" max="999.99" step="0.01"
-                                                [(ngModel)]="draft.lengthInches" /></label>
-          <label>Flexibilidade <input name="flexibility" maxlength="100" [(ngModel)]="draft.flexibility" /></label>
-          <label class="admin-wide">Fabricante <input name="maker" maxlength="120" [(ngModel)]="draft.maker" /></label>
-          @for (label of imageLabels; track label; let index = $index) {
-            <label class="admin-wide">{{ label }}{{ index === 0 ? ' (obrigatória)' : ' (opcional)' }}
-              <input type="file" accept="image/png,image/jpeg" [required]="index === 0"
-                     (change)="selectImage(index, $event)" />
-            </label>
+          <label class="admin-wide">Nome <input name="name" required maxlength="160" [(ngModel)]="draft.name"></label>
+          <label>Preço (R$) <input name="price" type="number" min="0" max="9999999999.99" step="0.01"
+                                  required [(ngModel)]="draft.priceGalleons"></label>
+          @if (current.type === 'create') {
+            <label>Estoque inicial <input name="stock" type="number" min="0" max="2147483647" step="1"
+                                          required [(ngModel)]="draft.stock"></label>
           }
           <label class="admin-wide">Descrição <textarea name="description" rows="3" required maxlength="4000"
-                                                       [(ngModel)]="draft.description"></textarea></label>
+                                                        [(ngModel)]="draft.description"></textarea></label>
+          @if (current.type === 'edit' && current.item.imageUrls.length) {
+            <ul class="admin-stock-gallery admin-wide" aria-label="Imagens cadastradas">
+              @for (photo of current.item.imageUrls; track photo; let first = $first) {
+                <li><app-wand-image class="wand-product-image" [name]="first ? 'Capa atual' : 'Imagem complementar'" [imageUrl]="photo" /></li>
+              }
+            </ul>
+          }
+          @for (label of imageLabels; track label; let index = $index) {
+            <label class="admin-wide">
+              {{ label }}
+              <input type="file" accept="image/png,image/jpeg" [required]="current.type === 'create'"
+                     aria-describedby="stock-images-hint" (change)="selectImage($event, index)">
+            </label>
+          }
+          <p id="stock-images-hint" class="admin-wide admin-stock-help">
+            @if (current.type === 'create') { As três imagens são obrigatórias. }
+            PNG ou JPEG, até 5 MB por arquivo.
+            @if (current.type === 'edit') { Enviar imagens é opcional. Uma nova capa substitui a galeria atual. }
+          </p>
         </div>
+        <details class="admin-stock-specs">
+          <summary>Características da varinha</summary>
+          <div class="admin-fields">
+            <label>Madeira <input name="wood" maxlength="80" [(ngModel)]="draft.wood"></label>
+            <label>Núcleo <input name="core" maxlength="120" [(ngModel)]="draft.core"></label>
+            <label>Comprimento em polegadas <input name="length" type="number" min="0.01" max="999.99" step="0.01"
+                                                  [(ngModel)]="draft.lengthInches"></label>
+            <label>Flexibilidade <input name="flexibility" maxlength="100" [(ngModel)]="draft.flexibility"></label>
+            <label class="admin-wide">Fabricante <input name="maker" maxlength="120" [(ngModel)]="draft.maker"></label>
+          </div>
+        </details>
         @if (error()) { <p class="admin-error" role="alert">{{ error() }}</p> }
         <div class="admin-actions">
           <button class="admin-secondary" type="button" (click)="cancel()" [disabled]="saving()">Cancelar</button>
           <button class="admin-primary" type="submit"
-                  [disabled]="newWandForm.invalid || !selectedImages[0] || !draft.name.trim() || !draft.description.trim() || saving()">Cadastrar</button>
+                  [disabled]="wandForm.invalid || (current.type === 'create' && !hasCompleteGallery) || !draft.name.trim() || !draft.description.trim() || saving()">
+            {{ current.type === 'create' ? 'Cadastrar' : 'Salvar edição' }}
+          </button>
         </div>
       </form>
-    } @else {
+    } @else if (current.type === 'adjust') {
       <form class="admin-editor-form" #adjustForm="ngForm" (ngSubmit)="adjustStock(current.item)">
-        <h2 id="stock-editor-title">Ajustar estoque</h2>
-        <p><strong>{{ current.item.name }}</strong> · {{ number.format(current.item.stock) }} em estoque</p>
+        <p><strong>{{ current.item.name }}</strong> · {{ current.item.stock }} em estoque</p>
         <div class="admin-fields">
           <label>Movimento
             <select name="direction" [(ngModel)]="direction">
@@ -99,7 +161,7 @@
             </select>
           </label>
           <label>Quantidade
-            <input name="quantity" type="number" min="1" max="2147483647" step="1" required [(ngModel)]="quantity" />
+            <input name="quantity" type="number" min="1" max="2147483647" step="1" required [(ngModel)]="quantity">
           </label>
         </div>
         @if (error()) { <p class="admin-error" role="alert">{{ error() }}</p> }
@@ -108,6 +170,42 @@
           <button class="admin-primary" type="submit" [disabled]="adjustForm.invalid || saving()">Salvar ajuste</button>
         </div>
       </form>
+    } @else if (current.type === 'visibility') {
+      <div class="admin-editor-form">
+        <p>{{ current.item.active ? 'Ocultar' : 'Publicar' }} <strong>{{ current.item.name }}</strong> no catálogo?</p>
+        @if (error()) { <p class="admin-error" role="alert">{{ error() }}</p> }
+        <div class="admin-actions">
+          <button class="admin-secondary" type="button" (click)="cancel()" [disabled]="saving()">Cancelar</button>
+          <button class="admin-primary" type="button" (click)="changeVisibility(current.item)" [disabled]="saving()">Confirmar</button>
+        </div>
+      </div>
+    } @else if (current.type === 'history') {
+      <div class="admin-editor-form">
+        @if (current.item; as item) { <p><strong>{{ item.name }}</strong></p> }
+        @if (error()) {
+          <p class="admin-error" role="alert">{{ error() }}</p>
+        } @else if (history(); as entries) {
+          <ul class="admin-stock-history">
+            @for (entry of entries; track entry.id) {
+              <li>
+                <time [attr.datetime]="entry.occurredAt">{{ date.format(dateValue(entry.occurredAt)) }}</time>
+                <strong>{{ eventLabels[entry.event] }}</strong>
+                @if (!current.item) { <span>{{ entry.productName }}</span> }
+                @if (entry.stockBefore != null) {
+                  <span>{{ entry.stockBefore }} → {{ entry.stockAfter }} unidades</span>
+                } @else if (entry.stockAfter != null) {
+                  <span>{{ entry.stockAfter }} unidades iniciais</span>
+                }
+                @if (entry.changedFields) { <span>Campos alterados: {{ entry.changedFields }}</span> }
+              </li>
+            } @empty {
+              <li>Nenhuma movimentação registrada.</li>
+            }
+          </ul>
+        } @else {
+          <p role="status">Carregando movimentações…</p>
+        }
+      </div>
     }
   }
 </dialog>

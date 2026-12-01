@@ -1,107 +1,117 @@
-<app-store-navigation pageTitle="Catálogo de varinhas" />
+<app-store-navigation pageTitle="Catálogo de varinhas" [searchTerm]="query()">
+  <details catalog-filters class="catalog-filter-menu" name="store-disclosure" #filterMenu
+           (keydown.escape)="$event.stopPropagation(); closeFilters(filterMenu)">
+    <summary class="store-nav-link etched-control">
+      Filtros @if (activeFilterCount()) { <span class="catalog-filter-count">{{ activeFilterCount() }}</span> }
+      <span aria-hidden="true">⌄</span>
+    </summary>
+
+    <form class="catalog-filter-panel" (ngSubmit)="applyFilters(filterMenu)" aria-label="Filtrar catálogo">
+      <div class="catalog-filter-fields">
+        <label>Preço mínimo (R$)
+          <input type="number" name="minPrice" min="0" step="0.01" [(ngModel)]="draft.minPrice">
+        </label>
+        <label>Preço máximo (R$)
+          <input type="number" name="maxPrice" min="0" step="0.01" [(ngModel)]="draft.maxPrice">
+        </label>
+        <label>Madeira
+          <select name="wood" [(ngModel)]="draft.wood">
+            <option value="">Todas</option>
+            @for (wood of filterOptions().woods; track wood) { <option [value]="wood">{{ wood }}</option> }
+          </select>
+        </label>
+        <label>Núcleo
+          <select name="core" [(ngModel)]="draft.core">
+            <option value="">Todos</option>
+            @for (core of filterOptions().cores; track core) { <option [value]="core">{{ core }}</option> }
+          </select>
+        </label>
+        <label>Flexibilidade
+          <select name="flexibility" [(ngModel)]="draft.flexibility">
+            <option value="">Todas</option>
+            @for (flexibility of filterOptions().flexibilities; track flexibility) {
+              <option [value]="flexibility">{{ flexibility }}</option>
+            }
+          </select>
+        </label>
+        <label>Fabricante
+          <select name="maker" [(ngModel)]="draft.maker">
+            <option value="">Todos</option>
+            @for (maker of filterOptions().makers; track maker) { <option [value]="maker">{{ maker }}</option> }
+          </select>
+        </label>
+        <label>Origem
+          <select name="canonTier" [(ngModel)]="draft.canonTier">
+            <option value="">Todas</option>
+            <option value="BOOKS">Livros</option>
+            <option value="OFFICIAL_SUPPLEMENTAL">Material oficial complementar</option>
+            <option value="FILM_PRODUCTION">Produção cinematográfica</option>
+            <option value="STORE_ORIGINAL">Criação da loja</option>
+          </select>
+        </label>
+        <label class="catalog-filter-stock">
+          <input type="checkbox" name="onlyAvailable" [(ngModel)]="draft.onlyAvailable">
+          Somente em estoque
+        </label>
+      </div>
+
+      @if (priceError) { <p role="alert">Informe uma faixa de preço válida.</p> }
+      @if (filterOptionsError()) {
+        <p role="alert">Não foi possível carregar as opções de materiais.</p>
+        <button type="button" class="etched-control" (click)="loadFilterOptions()">Recarregar opções</button>
+      }
+      <div class="catalog-filter-actions">
+        <button type="button" class="etched-control" (click)="clearFilters(filterMenu)">Limpar</button>
+        <button type="submit" class="etched-control">Aplicar filtros</button>
+      </div>
+    </form>
+  </details>
+</app-store-navigation>
 
 <main class="catalog-page page-shell">
-  @if (wishlistMessage(); as message) {
-    <p role="status">{{ message }}</p>
-  }
-  @if (query()) {
-    <p>Resultados para “{{ query() }}”</p>
-  }
+  @if (wishlistMessage(); as message) { <p role="status">{{ message }}</p> }
 
-  <div class="catalog-layout">
-          <aside class="catalog-filters arch-frame" aria-labelledby="catalog-filters-title">
-            <h2 id="catalog-filters-title">Filtros</h2>
-
-            <fieldset>
-              <legend>Preço (galeões)</legend>
-              <p>
-                <label for="minimum-price">Mínimo</label><br>
-                <input id="minimum-price" type="number" min="0" step="0.01" [(ngModel)]="minPrice">
-              </p>
-              <p>
-                <label for="maximum-price">Máximo</label><br>
-                <input id="maximum-price" type="number" min="0" step="0.01" [(ngModel)]="maxPrice">
-              </p>
-            </fieldset>
-
-            <p>
-              <label for="wood-filter">Madeira</label><br>
-              <select id="wood-filter" [(ngModel)]="selectedWood">
-                <option value="">Todas</option>
-                @for (wood of woods; track wood) { <option [value]="wood">{{ wood }}</option> }
-              </select>
-            </p>
-
-            <p>
-              <label for="core-filter">Núcleo</label><br>
-              <select id="core-filter" [(ngModel)]="selectedCore">
-                <option value="">Todos</option>
-                @for (core of cores; track core) { <option [value]="core">{{ core }}</option> }
-              </select>
-            </p>
-
-            <p>
-              <label for="flexibility-filter">Flexibilidade</label><br>
-              <select id="flexibility-filter" [(ngModel)]="selectedFlexibility">
-                <option value="">Todas</option>
-                @for (flexibility of flexibilities; track flexibility) {
-                  <option [value]="flexibility">{{ flexibility }}</option>
-                }
-              </select>
-            </p>
-
-            <p>
-              <label for="maker-filter">Fabricante</label><br>
-              <select id="maker-filter" [(ngModel)]="selectedMaker">
-                <option value="">Todos</option>
-                @for (maker of makers; track maker) { <option [value]="maker">{{ maker }}</option> }
-              </select>
-            </p>
-
-            <p>
-              <label for="tier-filter">Origem da informação</label><br>
-              <select id="tier-filter" [(ngModel)]="selectedTier">
-                <option value="">Todas</option>
-                <option value="BOOKS">Livros</option>
-                <option value="OFFICIAL_SUPPLEMENTAL">Material oficial complementar</option>
-                <option value="FILM_PRODUCTION">Produção cinematográfica</option>
-              </select>
-            </p>
-
-            <p>
-              <input id="available-filter" type="checkbox" [(ngModel)]="onlyAvailable">
-              <label for="available-filter">Somente em estoque</label>
-            </p>
-
-            <button type="button" (click)="clearFilters()">Limpar filtros</button>
-          </aside>
-          <section class="catalog-products" aria-label="Produtos do catálogo">
-            @if (loading()) {
-              <p role="status">Carregando varinhas...</p>
-            } @else if (errorMessage()) {
-              <p role="alert">{{ errorMessage() }}</p>
-              <button type="button" (click)="loadPage(currentPage())">Tentar novamente</button>
-            } @else {
-              @if (visibleProducts().length > 0) {
-                <div class="wand-product-grid">
-                  @for (item of visibleProducts(); track item.id) {
-                    <app-wand-card [item]="item" />
-                  }
-                </div>
-              } @else {
-                <p>Nenhuma varinha corresponde aos filtros selecionados.</p>
-              }
-
-              @if (totalPages() > 1) {
-                <nav aria-label="Paginação do catálogo">
-                  <button type="button" [disabled]="currentPage() === 0"
-                          (click)="loadPage(currentPage() - 1)">Anterior</button>
-                  <span>Página {{ currentPage() + 1 }} de {{ totalPages() }}</span>
-                  <button type="button" [disabled]="currentPage() + 1 >= totalPages()"
-                          (click)="loadPage(currentPage() + 1)">Próxima</button>
-                </nav>
-              }
-            }
-          </section>
+  <div class="catalog-toolbar">
+    <div>
+      @if (query()) {
+        <strong>Resultados para “{{ query() }}”</strong>
+      }
+      @if (!loading() && !errorMessage()) {
+        <p>{{ totalResults() }} {{ totalResults() === 1 ? 'varinha encontrada' : 'varinhas encontradas' }}</p>
+      }
+    </div>
+    <app-product-sort-controls [sort]="sort()" (sortChange)="changeSort($event)" />
   </div>
+
+  <section class="catalog-products catalog-results" aria-label="Produtos do catálogo">
+    @if (loading()) {
+      <p role="status">Carregando varinhas...</p>
+    } @else if (errorMessage(); as message) {
+      <p role="alert">{{ message }}</p>
+      <button class="etched-control" type="button" (click)="loadPage(currentPage())">Tentar novamente</button>
+    } @else {
+      @if (items().length > 0) {
+        <div class="wand-product-grid">
+          @for (item of items(); track item.id) {
+            <app-wand-card [item]="item" />
+          }
+        </div>
+      } @else {
+        <p>Nenhuma varinha corresponde à busca e aos filtros.</p>
+        @if (activeFilterCount()) {
+          <button class="etched-control" type="button" (click)="clearFilters(filterMenu)">Limpar filtros</button>
+        }
+      }
+
+      @if (totalPages() > 1) {
+        <nav class="catalog-pagination" aria-label="Paginação do catálogo">
+          <button class="etched-control" type="button" [disabled]="currentPage() === 0"
+                  (click)="loadPage(currentPage() - 1)">Anterior</button>
+          <span>Página {{ currentPage() + 1 }} de {{ totalPages() }}</span>
+          <button class="etched-control" type="button" [disabled]="currentPage() + 1 >= totalPages()"
+                  (click)="loadPage(currentPage() + 1)">Próxima</button>
+        </nav>
+      }
+    }
+  </section>
 </main>

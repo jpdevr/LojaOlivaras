@@ -15,22 +15,30 @@
   @if (view() === 'login') {
     <section class="auth-form-section" aria-labelledby="auth-title">
 
-      <form (ngSubmit)="submitLogin()" #loginFormElement="ngForm">
+      <form (ngSubmit)="loginFormElement.valid ? submitLogin() : showInvalidForm()" #loginFormElement="ngForm">
         <p>
           <label for="login-email">E-mail</label><br>
           <input id="login-email" name="email" type="email" autocomplete="email"
-                 required [(ngModel)]="loginForm.email">
+                 required email [(ngModel)]="loginForm.email" #loginEmail="ngModel"
+                 [attr.aria-invalid]="loginEmail.invalid && (loginEmail.touched || loginFormElement.submitted)">
+          @if (loginEmail.invalid && (loginEmail.touched || loginFormElement.submitted)) {
+            <small class="auth-field-error">Informe um e-mail válido.</small>
+          }
         </p>
 
         <p>
           <label for="login-password">Senha</label><br>
           <input id="login-password" name="password" type="password"
                  autocomplete="current-password" required maxlength="72"
-                 [(ngModel)]="loginForm.password">
+                 [(ngModel)]="loginForm.password" #loginPassword="ngModel"
+                 [attr.aria-invalid]="loginPassword.invalid && (loginPassword.touched || loginFormElement.submitted)">
+          @if (loginPassword.invalid && (loginPassword.touched || loginFormElement.submitted)) {
+            <small class="auth-field-error">Informe sua senha.</small>
+          }
         </p>
 
         <div class="auth-form-actions">
-          <button class="etched-control" type="submit" [disabled]="loading() || loginFormElement.invalid">
+          <button class="etched-control" type="submit" [disabled]="loading()">
             {{ loading() ? 'Entrando...' : 'Entrar' }}
           </button>
           <span>Não tem uma conta? <button class="auth-view-link" type="button" (click)="selectView('register')" [disabled]="loading()">Registre-se agora</button></span>
@@ -40,44 +48,68 @@
   } @else {
     <section class="auth-form-section auth-register" aria-labelledby="auth-title">
 
-      <form class="register-grid" (ngSubmit)="submitRegister()" #registerFormElement="ngForm">
+      <form class="register-grid" (ngSubmit)="registerFormElement.valid ? submitRegister() : showInvalidForm()" #registerFormElement="ngForm">
         <p>
           <label for="profile-name">Nome de perfil</label><br>
           <input id="profile-name" name="profileName" type="text" autocomplete="nickname"
-                 required minlength="2" maxlength="80" [(ngModel)]="registerForm.profileName">
+                 required minlength="2" maxlength="80" [(ngModel)]="registerForm.profileName" #registerName="ngModel"
+                 [attr.aria-invalid]="registerName.invalid && (registerName.touched || registerFormElement.submitted)">
+          @if (registerName.invalid && (registerName.touched || registerFormElement.submitted)) {
+            <small class="auth-field-error">Informe um nome com pelo menos dois caracteres.</small>
+          }
         </p>
 
         <p>
           <label for="register-email">E-mail</label><br>
           <input id="register-email" name="email" type="email" autocomplete="email"
-                 required maxlength="254" [(ngModel)]="registerForm.email">
+                 required email maxlength="254" [(ngModel)]="registerForm.email" #registerEmail="ngModel"
+                 [attr.aria-invalid]="registerEmail.invalid && (registerEmail.touched || registerFormElement.submitted)">
+          @if (registerEmail.invalid && (registerEmail.touched || registerFormElement.submitted)) {
+            <small class="auth-field-error">Informe um e-mail válido.</small>
+          }
         </p>
 
         <p>
           <label for="phone">Telefone</label><br>
           <input id="phone" name="phone" type="tel" autocomplete="tel" required
-                 pattern="^\+?[0-9 ()-]{10,30}$" [(ngModel)]="registerForm.phone">
+                 pattern="^\+?[0-9 ()-]{10,30}$" [(ngModel)]="registerForm.phone" #registerPhone="ngModel"
+                 [attr.aria-invalid]="registerPhone.invalid && (registerPhone.touched || registerFormElement.submitted)">
+          @if (registerPhone.invalid && (registerPhone.touched || registerFormElement.submitted)) {
+            <small class="auth-field-error">Informe um telefone com DDD.</small>
+          }
         </p>
 
         <p>
           <label for="birth-date">Data de nascimento</label><br>
           <input id="birth-date" name="birthDate" type="date" autocomplete="bday" required
-                 [(ngModel)]="registerForm.birthDate">
+                 [(ngModel)]="registerForm.birthDate" #registerBirth="ngModel"
+                 [attr.aria-invalid]="registerBirth.invalid && (registerBirth.touched || registerFormElement.submitted)">
+          @if (registerBirth.invalid && (registerBirth.touched || registerFormElement.submitted)) {
+            <small class="auth-field-error">Informe sua data de nascimento.</small>
+          }
         </p>
 
         <p>
           <label for="register-password">Senha</label><br>
           <input id="register-password" name="password" type="password" autocomplete="new-password"
-                 required maxlength="72" [(ngModel)]="registerForm.password">
+                 required maxlength="72" [(ngModel)]="registerForm.password" #registerPassword="ngModel"
+                 [attr.aria-invalid]="registerPassword.invalid && (registerPassword.touched || registerFormElement.submitted)">
+          @if (registerPassword.invalid && (registerPassword.touched || registerFormElement.submitted)) {
+            <small class="auth-field-error">Informe uma senha.</small>
+          }
         </p>
         <p>
           <label for="register-confirm-password">Confirmar senha</label><br>
           <input id="register-confirm-password" name="confirmPassword" type="password" autocomplete="new-password"
-                 required maxlength="72" [(ngModel)]="confirmRegisterPassword">
+                 required maxlength="72" [(ngModel)]="confirmRegisterPassword" #registerConfirm="ngModel"
+                 [attr.aria-invalid]="(registerConfirm.touched || registerFormElement.submitted) && confirmRegisterPassword !== registerForm.password">
+          @if ((registerConfirm.touched || registerFormElement.submitted) && confirmRegisterPassword !== registerForm.password) {
+            <small class="auth-field-error">As senhas devem ser iguais.</small>
+          }
         </p>
 
         <div class="auth-form-actions">
-          <button class="etched-control" type="submit" [disabled]="loading() || registerFormElement.invalid">
+          <button class="etched-control" type="submit" [disabled]="loading()">
             {{ loading() ? 'Criando conta...' : 'Criar conta' }}
           </button>
           <span>Já tem uma conta? <button class="auth-view-link" type="button" (click)="selectView('login')" [disabled]="loading()">Faça login aqui</button></span>

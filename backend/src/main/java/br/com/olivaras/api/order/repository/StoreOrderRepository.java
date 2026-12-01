@@ -31,7 +31,7 @@ public interface StoreOrderRepository extends JpaRepository<StoreOrderEntity, UU
     @Query(value = """
             update store_order
             set status = 'DELIVERED', delivered_at = :now
-            where status = 'PROCESSING'
+            where status in ('PROCESSING', 'SHIPPED')
               and estimated_delivery_at <= :now
             """, nativeQuery = true)
     int deliverDueOrders(@Param("now") Instant now);

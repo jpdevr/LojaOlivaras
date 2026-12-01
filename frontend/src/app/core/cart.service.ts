@@ -1,9 +1,9 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { EMPTY, Observable, Subject, catchError, finalize, map, of, startWith, switchMap, tap } from 'rxjs';
+import { EMPTY, Observable, Subject, catchError, finalize, forkJoin, map, of, startWith, switchMap, tap, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
-import type { CatalogItem } from './catalog.service';
+import { CatalogItem, CatalogService } from './catalog.service';
 import { API_BASE_URL } from './api';
 
 export interface CartItem {
@@ -13,6 +13,7 @@ export interface CartItem {
   unitPriceGalleons: number;
   lineTotalGalleons: number;
   available: boolean;
+  availableStock?: number;
   imageUrl: string | null;
 }
 
@@ -29,12 +30,14 @@ interface GuestCartDraft {
 
 interface GuestCartTransfer {
   skippedUnits: number;
+  skippedItems?: { itemId: string; quantity: number }[];
 }
 
 @Injectable({ providedIn: 'root' })
 export class CartService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
+  private readonly catalog = inject(CatalogService);
   private readonly cartUrl = `${API_BASE_URL}/cart`;
   private readonly guestCartKey = 'olivaras.guest-cart';
   private readonly totalRefresh = new Subject<void>();
@@ -64,22 +67,57 @@ export class CartService {
   }
 
   getCart(): Observable<CartResponse> {
-    if (!this.auth.getAccessToken()) return of(this.readGuestCart());
-    return this.http.get<CartResponse>(`${this.cartUrl}/list`);
+    if (this.auth.getAccessToken()) return this.http.get<CartResponse>(`${this.cartUrl}/list`);
+    const saved = localStorage.getItem(this.guestCartKey);
+    const draft = this.readGuestDraft();
+    const { items } = draft;
+    if (!items.length) return of(this.totals(items));
+    const products = items.map((line) => this.catalog.detail(line.itemId).pipe(
+      map((product) => ({
+        ...line, name: product.name, imageUrl: product.imageUrl, unitPriceGalleons: product.priceGalleons,
+        available: product.available && line.quantity <= product.stock, availableStock: product.stock,
+      })),
+      catchError((error: unknown) => error instanceof HttpErrorResponse && error.status === 404
+        ? of({ ...line, available: false, availableStock: 0 })
+        : throwError(() => error)),
+    ));
+    return forkJoin(products).pipe(
+      map((updated) => this.totals(updated)),
+      tap((cart) => {
+        if (localStorage.getItem(this.guestCartKey) === saved) {
+          localStorage.setItem(this.guestCartKey, JSON.stringify({ ...draft, items: cart.items }));
+        }
+      }),
+    );
   }
 
-  add(itemId: string, quantity = 1, product?: Pick<CatalogItem, 'name' | 'priceGalleons' | 'available' | 'imageUrl'>): Observable<CartResponse> {
+  detail(itemId: string): Observable<CatalogItem> {
+    return this.auth.getAccessToken()
+      ? this.http.get<CatalogItem>(`${this.cartUrl}/item-detail/${itemId}`)
+      : this.catalog.detail(itemId);
+  }
+
+  add(itemId: string, quantity = 1, product?: Pick<CatalogItem, 'name' | 'priceGalleons' | 'stock' | 'imageUrl'>): Observable<CartResponse> {
     if (!this.auth.getAccessToken()) {
       const cart = this.readGuestCart();
       const existing = cart.items.find((item) => item.itemId === itemId);
-      if (existing) existing.quantity = Math.min(99, existing.quantity + quantity);
-      else if (product) cart.items.push({
+      if (!product) return throwError(() => new Error('Produto não encontrado.'));
+      const updated = (existing?.quantity ?? 0) + quantity;
+      if (updated > Math.min(99, product.stock)) {
+        return throwError(() => new Error(`${product.name}: há ${product.stock} unidade(s) em estoque e o limite por produto é 99.`));
+      }
+      if (existing) Object.assign(existing, {
+        name: product.name, quantity: updated, unitPriceGalleons: product.priceGalleons,
+        available: true, availableStock: product.stock, imageUrl: product.imageUrl,
+      });
+      else cart.items.push({
         itemId,
         name: product.name,
         quantity,
         unitPriceGalleons: product.priceGalleons,
         lineTotalGalleons: product.priceGalleons * quantity,
-        available: product.available,
+        available: true,
+        availableStock: product.stock,
         imageUrl: product.imageUrl,
       });
       return of(this.saveGuestCart(cart));
@@ -100,7 +138,10 @@ export class CartService {
     if (!this.auth.getAccessToken()) {
       const cart = this.readGuestCart();
       const item = cart.items.find((line) => line.itemId === itemId);
-      if (item) item.quantity = quantity;
+      if (item) {
+        item.quantity = quantity;
+        if (item.availableStock !== undefined) item.available = item.availableStock >= quantity;
+      }
       return of(this.saveGuestCart(cart));
     }
     return this.refreshAfter(this.http.post<CartResponse>(`${this.cartUrl}/update-quantity/${itemId}`, { quantity }));
@@ -124,10 +165,13 @@ export class CartService {
     const items = draft.items.map(({ itemId, quantity }) => ({ itemId, quantity }));
     return this.http.post<GuestCartTransfer>(`${this.cartUrl}/merge`, { transferId, items }).pipe(
       tap({
-        next: ({ skippedUnits }) => {
+        next: ({ skippedUnits, skippedItems }) => {
           if (this.readGuestDraft().transferId === transferId) localStorage.removeItem(this.guestCartKey);
           if (skippedUnits) {
-            this.transferNotice.set(`Carrinho transferido. Unidades indisponíveis: ${skippedUnits}.`);
+            const names = new Map(draft.items.map(({ itemId, name }) => [itemId, name]));
+            const unavailable = skippedItems?.map(({ itemId, quantity }) =>
+              `${names.get(itemId) ?? 'Produto'} (${quantity})`).join(', ');
+            this.transferNotice.set(`Carrinho transferido. Unidades indisponíveis: ${unavailable || skippedUnits}.`);
           }
         },
         error: () => {

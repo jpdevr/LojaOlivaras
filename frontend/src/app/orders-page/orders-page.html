@@ -14,7 +14,7 @@
             <dl class="order-facts">
               <div class="order-id"><dt>Número do pedido</dt><dd>{{ order.id }}</dd></div>
               <div><dt>Data</dt><dd>{{ order.createdAt | date:'dd/MM/yyyy, HH:mm' }}</dd></div>
-              <div><dt>Total</dt><dd>{{ order.totalGalleons }} galeões</dd></div>
+              <div><dt>Total</dt><dd>{{ formatMoney(order.totalGalleons) }}</dd></div>
               <div><dt>Forma de pagamento</dt><dd>{{ labels.method(order.paymentMethod) }}</dd></div>
               <div><dt>Status do pedido</dt><dd>{{ labels.status(order.status) }}</dd></div>
               <div><dt>Status do pagamento</dt><dd>{{ labels.payment(order.paymentStatus) }}</dd></div>

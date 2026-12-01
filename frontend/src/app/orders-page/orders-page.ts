@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { formatBrl } from '../shared/money';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
@@ -14,6 +15,7 @@ import { apiErrorMessage } from '../core/api';
   templateUrl: './orders-page.html',
 })
 export class OrdersPage {
+  readonly formatMoney = formatBrl;
   private readonly checkout = inject(CheckoutService);
   private readonly destroyRef = inject(DestroyRef);
   private requestedPage = 0;

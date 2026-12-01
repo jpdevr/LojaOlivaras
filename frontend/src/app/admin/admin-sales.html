@@ -1,88 +1,254 @@
-<div class="admin-heading">
-  <h1>Vendas</h1>
-  <label class="admin-visually-hidden" for="sales-period">Período de vendas</label>
-  <select id="sales-period" #period (change)="days.set(+period.value)">
-    <option value="7">Últimos 7 dias</option>
-    <option value="30" selected>Últimos 30 dias</option>
-    <option value="90">Últimos 90 dias</option>
-  </select>
+<div class="sales-report">
+  <div class="admin-heading sales-heading">
+    <h1>Vendas</h1>
+    <div class="sales-period">
+      <label>Período
+        <select #periodControl [value]="period()" (change)="period.set(periodControl.value === 'YEAR' ? 'YEAR' : 'MONTH')">
+          <option value="MONTH">Mensal</option>
+          <option value="YEAR">Anual</option>
+        </select>
+      </label>
+      @if (period() === 'MONTH') {
+        <label>Mês
+          <input type="month" #monthControl [value]="month()" min="1900-01" [max]="currentMonth"
+                 (change)="setMonth(monthControl.value)">
+        </label>
+      } @else {
+        <label>Ano
+          <input type="number" #yearControl [value]="year()" min="1900" step="1" [max]="currentYear"
+                 (change)="setYear(yearControl.valueAsNumber)">
+        </label>
+      }
+    </div>
+  </div>
+
+  @if (metricsError(); as error) {
+    <div class="arch-frame admin-panel admin-empty">
+      <p class="admin-error" role="alert">{{ error }}</p>
+      <button class="admin-secondary" type="button" (click)="reloadMetrics()">Tentar novamente</button>
+    </div>
+  } @else if (dashboard(); as sales) {
+    <dl class="admin-metrics">
+      <div class="arch-frame admin-panel">
+        <dt>Pedidos no período</dt>
+        <dd>{{ number.format(sales.orderCount) }}</dd>
+      </div>
+      <div class="arch-frame admin-panel">
+        <dt>Itens vendidos</dt>
+        <dd>{{ number.format(sales.unitsSold) }}</dd>
+      </div>
+      <div class="arch-frame admin-panel">
+        <dt>Faturamento</dt>
+        <dd>{{ formatBrl(sales.approvedRevenue) }}</dd>
+      </div>
+      <div class="arch-frame admin-panel">
+        <dt>Ticket médio</dt>
+        <dd>{{ formatBrl(sales.averageTicket) }}</dd>
+      </div>
+    </dl>
+
+    <section class="arch-frame admin-panel admin-section" aria-labelledby="sales-series">
+      <h2 id="sales-series">{{ period() === 'YEAR' ? 'Faturamento por mês' : 'Faturamento por dia' }}</h2>
+      @if (maxRevenue(); as max) {
+        <figure class="admin-chart">
+          <div class="admin-chart-scale" aria-hidden="true">
+            <span>{{ formatBrl(max) }}</span>
+            <span>{{ formatBrl(max / 2) }}</span>
+            <span>{{ formatBrl(0) }}</span>
+          </div>
+          <div class="admin-chart-columns">
+            <ul class="admin-chart-bars" [attr.aria-label]="period() === 'YEAR' ? 'Valores mensais' : 'Valores diários'">
+              @for (entry of sales.dailySales; track entry.date) {
+                <li [attr.title]="formatBucket(entry.date) + ' · ' + formatBrl(entry.revenue)">
+                  <span class="admin-visually-hidden">{{ formatBucket(entry.date) }} {{ formatBrl(entry.revenue) }}</span>
+                  <span class="admin-chart-bar" [style.height.%]="entry.revenue / max * 100" aria-hidden="true"></span>
+                </li>
+              }
+            </ul>
+            <div class="admin-chart-dates" aria-hidden="true">
+              @for (entry of sales.dailySales; track entry.date; let index = $index; let last = $last) {
+                @if (last || index % (period() === 'YEAR' ? 3 : 7) === 0 && index < sales.dailySales.length - 2) {
+                  <span>{{ formatBucket(entry.date) }}</span>
+                }
+              }
+            </div>
+          </div>
+        </figure>
+      } @else {
+        <p class="admin-empty">Sem pagamentos aprovados neste período.</p>
+      }
+    </section>
+  } @else {
+    <p class="arch-frame admin-panel admin-empty" role="status">Carregando vendas…</p>
+  }
+
+  <section class="arch-frame admin-panel admin-section sales-orders" aria-labelledby="orders-heading">
+    <h2 id="orders-heading">Pedidos</h2>
+    <form class="order-filters" (ngSubmit)="applyFilters()">
+      <label class="filter-query">Buscar pedido
+        <input name="q" type="search" placeholder="Número ou nome" maxlength="160" [(ngModel)]="filters.q">
+      </label>
+      <label>Data <input name="date" type="date" [(ngModel)]="filters.date"></label>
+      <label>Status
+        <select name="status" [(ngModel)]="filters.status">
+          <option value="">Todos</option>
+          @for (status of statuses; track status) {
+            <option [value]="status">{{ labels.status(status) }}</option>
+          }
+        </select>
+      </label>
+      <label>Ordenar por
+        <select name="sort" [(ngModel)]="filters.sort">
+          <option value="RECENT">Mais recentes</option>
+          <option value="OLDEST">Mais antigos</option>
+          <option value="TOTAL_HIGH">Maior total</option>
+          <option value="TOTAL_LOW">Menor total</option>
+        </select>
+      </label>
+      <div class="filter-actions">
+        <button class="admin-secondary" type="button" (click)="clearFilters()">Limpar</button>
+        <button class="admin-primary" type="submit">Buscar</button>
+      </div>
+    </form>
+
+    @if (ordersError(); as error) {
+      <p class="admin-error" role="alert">{{ error }}</p>
+      <button class="admin-secondary" type="button" (click)="reloadOrders()">Tentar novamente</button>
+    } @else if (results(); as orders) {
+      @if (orders.items.length) {
+        <p class="orders-count" aria-live="polite">{{ number.format(orders.totalItems) }} {{ orders.totalItems === 1 ? 'pedido' : 'pedidos' }}</p>
+        <ul class="admin-order-list">
+          @for (order of orders.items; track order.id) {
+            <li class="admin-order-row">
+              <div class="order-reference">
+                <strong>{{ order.recipient }}</strong>
+                <code>{{ order.id }}</code>
+              </div>
+              <time [attr.datetime]="order.createdAt">{{ formatDate(order.createdAt) }}</time>
+              <div class="order-states">
+                <strong>{{ labels.status(order.status) }}</strong>
+                <small [class.admin-positive]="order.paymentStatus === 'SIMULATED_APPROVED'">
+                  {{ labels.payment(order.paymentStatus) }}
+                </small>
+              </div>
+              <strong class="order-total">{{ formatBrl(order.total) }}</strong>
+              <button class="admin-secondary" type="button" (click)="openOrder(order.id)"
+                      [attr.aria-label]="'Abrir pedido ' + order.id">Abrir pedido</button>
+            </li>
+          }
+        </ul>
+
+        @if (orders.totalPages > 1) {
+          <nav class="admin-pagination" aria-label="Páginas de pedidos">
+            <button class="admin-secondary" type="button" [disabled]="page() === 0"
+                    (click)="page.set(page() - 1)">Anterior</button>
+            <span>Página {{ page() + 1 }} de {{ orders.totalPages }}</span>
+            <button class="admin-secondary" type="button" [disabled]="page() + 1 >= orders.totalPages"
+                    (click)="page.set(page() + 1)">Próxima</button>
+          </nav>
+        }
+      } @else {
+        <p class="admin-empty">Nenhum pedido encontrado.</p>
+      }
+    } @else {
+      <p class="admin-empty" role="status">Carregando pedidos…</p>
+    }
+  </section>
 </div>
 
-@if (error()) {
-  <div class="arch-frame admin-panel admin-empty">
-    <p class="admin-error" role="alert">Não foi possível carregar as vendas.</p>
-    <button class="admin-secondary" type="button" (click)="reload()">Tentar novamente</button>
-  </div>
-} @else if (dashboard(); as sales) {
-  <dl class="admin-metrics">
-    <div class="arch-frame admin-panel">
-      <dt>Receita aprovada</dt>
-      <dd>{{ number.format(sales.approvedRevenue) }} <small>galeões</small></dd>
-    </div>
-    <div class="arch-frame admin-panel">
-      <dt>Pedidos no período</dt>
-      <dd>{{ number.format(sales.orderCount) }}</dd>
-    </div>
-    <div class="arch-frame admin-panel">
-      <dt>Varinhas vendidas</dt>
-      <dd>{{ number.format(sales.unitsSold) }}</dd>
-    </div>
-  </dl>
+<dialog #orderDialog class="arch-frame admin-editor sales-order-dialog" aria-labelledby="order-dialog-title"
+        (click)="closeOnBackdrop($event)" (cancel)="savingStatus() && $event.preventDefault()" (close)="onDialogClose()">
+  <div class="admin-editor-form">
+    <header class="order-dialog-header">
+      <h2 id="order-dialog-title">Detalhes do pedido</h2>
+      <button class="admin-secondary order-dialog-close" type="button" aria-label="Fechar detalhes"
+              autofocus [disabled]="savingStatus()" (click)="closeOrder()">×</button>
+    </header>
+    @if (detailsError(); as error) {
+      <p class="admin-error" role="alert">{{ error }}</p>
+      <button class="admin-secondary" type="button" (click)="reloadDetails()">Atualizar pedido</button>
+    }
+    @if (details(); as data) {
+      <dl class="admin-order-facts">
+        <div><dt>Número</dt><dd><code>{{ data.order.id }}</code></dd></div>
+        <div><dt>Cliente</dt><dd>{{ data.order.customerName }}</dd></div>
+        <div><dt>Criado em</dt><dd>{{ formatDate(data.order.createdAt) }}</dd></div>
+        <div><dt>Pagamento</dt><dd>{{ labels.method(data.order.paymentMethod) }} · {{ labels.payment(data.order.paymentStatus) }}</dd></div>
+        <div><dt>Status</dt><dd>{{ labels.status(data.order.status) }}</dd></div>
+        <div><dt>Total</dt><dd>{{ formatBrl(data.order.total) }}</dd></div>
+      </dl>
+      @if (data.allowedStatuses.length) {
+        <form class="order-status-form" (ngSubmit)="saveStatus()">
+          <label>Novo status
+            <select name="newStatus" [(ngModel)]="selectedStatus">
+              <option value="">Selecione</option>
+              @for (status of data.allowedStatuses; track status) {
+                <option [value]="status">{{ labels.status(status) }}</option>
+              }
+            </select>
+          </label>
+          <button class="admin-primary" type="submit" [disabled]="!selectedStatus || savingStatus()">
+            {{ savingStatus() ? 'Salvando…' : 'Salvar status' }}
+          </button>
+        </form>
+      }
+      @if (statusMessage(); as message) { <p class="admin-feedback" role="status">{{ message }}</p> }
 
-  <section class="arch-frame admin-panel admin-section" aria-labelledby="sales-by-day">
-    <h2 id="sales-by-day">Receita por dia <small>em galeões</small></h2>
-    @if (maxRevenue(); as max) {
-      <figure class="admin-chart">
-        <div class="admin-chart-scale" aria-hidden="true">
-          <span>{{ number.format(max) }}</span>
-          <span>{{ number.format(max / 2) }}</span>
-          <span>0</span>
-        </div>
-        <div class="admin-chart-columns">
-          <ul class="admin-chart-bars" aria-label="Receita por dia, em galeões">
-            @for (day of sales.dailySales; track day.date) {
-              <li [attr.title]="formatDay(day.date) + ' · ' + number.format(day.revenue) + ' galeões'">
-                <span class="admin-visually-hidden">{{ formatDay(day.date) }}: {{ number.format(day.revenue) }} galeões</span>
-                <span class="admin-chart-bar" [style.height.%]="day.revenue / max * 100" aria-hidden="true"></span>
-              </li>
+      <div class="order-dialog-columns">
+        <section>
+          <h3>Itens</h3>
+          <ul>
+            @for (item of data.items; track $index) {
+              <li>{{ item.quantity }} × {{ item.name }} · {{ formatBrl(item.lineTotalGalleons) }}</li>
             }
           </ul>
-          <div class="admin-chart-dates" aria-hidden="true">
-            @for (day of sales.dailySales; track day.date; let index = $index; let last = $last) {
-              @if (days() === 7 || last || (index % (days() === 30 ? 7 : 21) === 0 && index < days() - 2)) {
-                <span>{{ formatDay(day.date) }}</span>
-              }
-            }
-          </div>
-        </div>
-      </figure>
-    } @else {
-      <p class="admin-empty">Sem receita neste período.</p>
-    }
-  </section>
-
-  <section class="arch-frame admin-panel admin-section" aria-labelledby="recent-orders">
-    <h2 id="recent-orders">Pedidos recentes</h2>
-    @if (sales.recentOrders.length) {
-      <div class="admin-scroll" tabindex="0" role="region" aria-label="Tabela de pedidos recentes">
-        <table class="admin-table admin-orders-table">
-          <thead><tr><th scope="col">Pedido</th><th scope="col">Data</th><th scope="col">Pagamento</th><th scope="col">Total</th></tr></thead>
-          <tbody>
-            @for (order of sales.recentOrders; track order.id) {
-              <tr>
-                <td><code [attr.title]="order.id">{{ order.id }}</code></td>
-                <td><time [attr.datetime]="order.createdAt">{{ formatDate(order.createdAt) }}</time></td>
-                <td><span [class.admin-positive]="order.paymentStatus === 'SIMULATED_APPROVED'">{{ paymentLabel(order.paymentStatus) }}</span></td>
-                <td>{{ number.format(order.total) }} galeões</td>
-              </tr>
-            }
-          </tbody>
-        </table>
+        </section>
+        <section>
+          <h3>Envio</h3>
+          @if (data.shippingAvailable) {
+            <address>
+              {{ data.address.recipient }}<br>
+              {{ data.address.street }}, {{ data.address.number }}
+              @if (data.address.complement) { · {{ data.address.complement }} }<br>
+              {{ data.address.district }} · {{ data.address.city }}/{{ data.address.state }}<br>
+              CEP {{ data.address.zipCode }}
+            </address>
+            <button class="admin-secondary label-button" type="button" [disabled]="loadingLabel()" (click)="downloadShippingLabel()">
+              {{ loadingLabel() ? 'Gerando…' : 'Baixar etiqueta de envio' }}
+            </button>
+          } @else {
+            <p>Endereço indisponível.</p>
+          }
+        </section>
       </div>
-    } @else {
-      <p class="admin-empty">Nenhum pedido neste período.</p>
+
+      <section class="order-history">
+        <h3>Histórico</h3>
+        <ol>
+          @for (entry of data.history; track entry.id) {
+            <li>
+              <div>
+                <strong>{{ origins[entry.origin] }}</strong>
+                <time [attr.datetime]="entry.occurredAt">{{ formatDate(entry.occurredAt) }}</time>
+              </div>
+              <span>
+                @if (entry.previousStatus && entry.previousStatus !== entry.status) {
+                  {{ labels.status(entry.previousStatus) }} →
+                }
+                {{ labels.status(entry.status) }}
+              </span>
+              @if (entry.paymentStatus !== entry.previousPaymentStatus) {
+                <small>
+                  @if (entry.previousPaymentStatus) { {{ labels.payment(entry.previousPaymentStatus) }} → }
+                  {{ labels.payment(entry.paymentStatus) }}
+                </small>
+              }
+            </li>
+          }
+        </ol>
+      </section>
+    } @else if (!detailsError()) {
+      <p role="status">Carregando detalhes…</p>
     }
-  </section>
-} @else {
-  <p class="arch-frame admin-panel admin-empty" role="status">Carregando vendas…</p>
-}
+  </div>
+</dialog>

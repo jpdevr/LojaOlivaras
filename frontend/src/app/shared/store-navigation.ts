@@ -1,17 +1,19 @@
-import { Component, DestroyRef, ElementRef, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
-import { Subject, catchError, debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
+import { Subject, catchError, map, of, switchMap, timer } from 'rxjs';
 import { CatalogItem, CatalogService } from '../core/catalog.service';
 import { AuthService } from '../core/auth.service';
 import { CartService } from '../core/cart.service';
+import { formatBrl } from './money';
 import { StoreIcon } from './store-icon';
 import { StoreWordmark } from './store-wordmark';
+import { WandImage } from './wand-image';
 
 @Component({
   selector: 'app-store-navigation',
-  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, StoreIcon, StoreWordmark],
+  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, StoreIcon, StoreWordmark, WandImage],
   templateUrl: './store-navigation.html',
   host: { '(document:click)': 'closeDisclosuresOutside($event)' },
 })
@@ -22,11 +24,16 @@ export class StoreNavigation {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly searchForm = viewChild<ElementRef<HTMLFormElement>>('searchForm');
   private readonly queryChanges = new Subject<string>();
   private readonly themeStorageKey = 'olivaras.house-theme';
 
-  readonly query = signal('');
+  readonly searchTerm = input('');
+  readonly query = linkedSignal(() => this.searchTerm());
   readonly suggestions = signal<CatalogItem[]>([]);
+  readonly searchOpen = signal(false);
+  readonly visibleSuggestions = computed(() => this.searchOpen() ? this.suggestions() : []);
+  readonly formatBrl = formatBrl;
   readonly user = this.auth.getCurrentUser();
   readonly cartTotal = this.cart.totalItems;
   readonly cartLinkLabel = computed(() => {
@@ -54,11 +61,10 @@ export class StoreNavigation {
 
     this.queryChanges.pipe(
       map((query) => query.trim()),
-      debounceTime(250),
-      distinctUntilChanged(),
       switchMap((query) => query.length < 2
         ? of([])
-        : this.catalog.search(query, 0, 5).pipe(
+        : timer(250).pipe(
+          switchMap(() => this.catalog.search(query, 0, 5)),
           map((page) => page.content),
           catchError(() => of([])),
         )),
@@ -83,6 +89,7 @@ export class StoreNavigation {
 
   closeDisclosuresOutside(event: MouseEvent): void {
     if (!(event.target instanceof Node)) return;
+    if (!this.searchForm()?.nativeElement.contains(event.target)) this.hideSuggestions();
     for (const menu of this.host.nativeElement.querySelectorAll<HTMLDetailsElement>('details[open]')) {
       if (!menu.contains(event.target)) menu.open = false;
     }
@@ -95,12 +102,22 @@ export class StoreNavigation {
   updateQuery(event: Event): void {
     const query = (event.target as HTMLInputElement).value;
     this.query.set(query);
-    this.queryChanges.next(query);
+    this.showSuggestions();
+  }
+
+  showSuggestions(): void {
+    this.suggestions.set([]);
+    this.searchOpen.set(true);
+    this.queryChanges.next(this.query());
+  }
+
+  hideSuggestions(): void {
+    this.searchOpen.set(false);
   }
 
   submitSearch(): void {
     const query = this.query().trim();
-    this.suggestions.set([]);
+    this.hideSuggestions();
     void this.router.navigate(['/catalogo'], {
       queryParams: { q: query || null },
     });
@@ -108,7 +125,7 @@ export class StoreNavigation {
 
   searchForSuggestion(item: CatalogItem): void {
     this.query.set(item.name);
-    this.suggestions.set([]);
+    this.hideSuggestions();
     void this.router.navigate(['/catalogo'], { queryParams: { q: item.name } });
   }
 

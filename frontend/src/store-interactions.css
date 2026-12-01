@@ -141,7 +141,7 @@ select option { color: var(--ink); background: var(--paper-light); }
   }
 }
 
-.wand-product-card .wand-details-trigger {
+:is(.wand-product-card, .cart-item-copy) .wand-details-trigger {
   position: static;
   min-height: 0;
   padding: 0;
@@ -155,7 +155,7 @@ select option { color: var(--ink); background: var(--paper-light); }
   box-shadow: none;
 }
 
-.wand-product-card .wand-details-trigger::before { content: none; }
+:is(.wand-product-card, .cart-item-copy) .wand-details-trigger::before { content: none; }
 .wand-product-card .wand-details-trigger::after {
   content: '';
   position: absolute;

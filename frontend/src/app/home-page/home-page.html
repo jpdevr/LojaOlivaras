@@ -8,7 +8,16 @@
       <p class="hero-intro">
         {{ user() ? 'Olá, ' + user()!.profileName + '. ' : '' }}Encontre a varinha que escolheu você.
       </p>
-      <a class="button-link etched-control" routerLink="/adivinhacao">Descubra sua varinha <span aria-hidden="true">✦</span></a>
+      <div class="home-choices">
+        <a class="home-choice home-choice-catalog etched-control" routerLink="/catalogo">
+          <app-store-icon name="catalog" />
+          <span><strong>Explorar catálogo</strong><small>Varinhas prontas para comprar</small></span>
+        </a>
+        <a class="home-choice home-choice-quiz etched-control" routerLink="/adivinhacao">
+          <app-store-icon name="wand" />
+          <span><strong>Fazer o teste</strong><small>Descubra sua varinha pessoal</small></span>
+        </a>
+      </div>
     </div>
     <span class="hero-spark hero-spark-one" aria-hidden="true">✧</span>
     <span class="hero-spark hero-spark-two" aria-hidden="true">✦</span>

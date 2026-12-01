@@ -1,6 +1,7 @@
 package br.com.olivaras.api.catalog.repository;
 
 import br.com.olivaras.api.catalog.entity.WandProductEntity;
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -9,18 +10,22 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface WandProductRepository extends JpaRepository<WandProductEntity, UUID> {
+public interface WandProductRepository extends JpaRepository<WandProductEntity, UUID>,
+        JpaSpecificationExecutor<WandProductEntity> {
     Page<WandProductEntity> findAllByActiveTrueAndCustomerOwnerIdIsNull(Pageable pageable);
 
     Optional<WandProductEntity> findByIdAndActiveTrueAndCustomerOwnerIdIsNull(UUID id);
 
     Optional<WandProductEntity> findByCustomerOwnerIdAndActiveTrue(UUID customerId);
 
-    Page<WandProductEntity> findByCustomerOwnerIdIsNullAndNameContainingIgnoreCase(String name, Pageable pageable);
+    List<WandProductEntity> findAllByCustomerOwnerIdAndOwnerNameIsNotNullOrderByUpdatedAtDesc(UUID customerId);
+
+    Optional<WandProductEntity> findByIdAndCustomerOwnerIdAndActiveFalseAndOwnerNameIsNotNull(UUID id, UUID customerId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<WandProductEntity> findByIdAndCustomerOwnerIdIsNull(UUID id);
@@ -69,11 +74,37 @@ public interface WandProductRepository extends JpaRepository<WandProductEntity, 
               and (:term = '' or lower(p.name) like lower(concat('%', :term, '%'))
                    or lower(coalesce(p.ownerName, '')) like lower(concat('%', :term, '%'))
                    or lower(coalesce(p.description, '')) like lower(concat('%', :term, '%')))
-              and (:wood = '' or lower(coalesce(p.wood, '')) like lower(concat('%', :wood, '%')))
-              and (:core = '' or lower(coalesce(p.core, '')) like lower(concat('%', :core, '%')))
+              and (:wood = '' or (:exactAttributes = true and lower(p.wood) = :wood)
+                   or (:exactAttributes = false and lower(p.wood) like concat('%', :wood, '%')))
+              and (:core = '' or (:exactAttributes = true and lower(p.core) = :core)
+                   or (:exactAttributes = false and lower(p.core) like concat('%', :core, '%')))
+              and (:flexibility = '' or lower(p.flexibility) = :flexibility)
+              and (:maker = '' or lower(p.maker) = :maker)
+              and (:canonTier = '' or p.canonTier = :canonTier)
+              and (:onlyAvailable = false or p.stock > 0)
+              and p.priceGalleons between :minPrice and :maxPrice
             """)
-    Page<WandProductEntity> search(@Param("term") String term,
-                                   @Param("wood") String wood,
-                                   @Param("core") String core,
-                                   Pageable pageable);
+    Page<WandProductEntity> search(@Param("term") String term, @Param("wood") String wood,
+                                   @Param("core") String core, @Param("flexibility") String flexibility,
+                                   @Param("maker") String maker, @Param("canonTier") String canonTier,
+                                   @Param("onlyAvailable") boolean onlyAvailable,
+                                   @Param("exactAttributes") boolean exactAttributes,
+                                   @Param("minPrice") BigDecimal minPrice,
+                                   @Param("maxPrice") BigDecimal maxPrice, Pageable pageable);
+
+    @Query(value = """
+            select distinct options.facet as facet, options.value as value
+            from wand_product p
+            cross join lateral (values ('wood', p.wood), ('core', p.core),
+                ('flexibility', p.flexibility), ('maker', p.maker)) options(facet, value)
+            where p.active and p.customer_owner_id is null
+                and options.value is not null and btrim(options.value) <> ''
+            order by facet, value
+            """, nativeQuery = true)
+    List<FilterOption> findFilterOptions();
+
+    interface FilterOption {
+        String getFacet();
+        String getValue();
+    }
 }

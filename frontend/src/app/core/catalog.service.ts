@@ -31,6 +31,34 @@ export interface CatalogPage {
   size: number;
 }
 
+export interface CatalogFilters {
+  minPrice: number | null;
+  maxPrice: number | null;
+  wood: string;
+  core: string;
+  flexibility: string;
+  maker: string;
+  canonTier: string;
+  onlyAvailable: boolean;
+}
+
+export interface CatalogFilterOptions {
+  woods: string[];
+  cores: string[];
+  flexibilities: string[];
+  makers: string[];
+}
+
+export type SortDirection = 'ASC' | 'DESC';
+
+export interface ProductSort {
+  sortBy: 'name' | 'price';
+  nameDirection: SortDirection;
+  priceDirection: SortDirection;
+}
+
+export const defaultProductSort: ProductSort = { sortBy: 'name', nameDirection: 'ASC', priceDirection: 'ASC' };
+
 @Injectable({ providedIn: 'root' })
 export class CatalogService {
   private readonly http = inject(HttpClient);
@@ -41,9 +69,21 @@ export class CatalogService {
     return this.http.get<CatalogPage>(`${this.catalogUrl}/list-item`, { params });
   }
 
-  search(query: string, page = 0, size = 100): Observable<CatalogPage> {
-    const params = new HttpParams().set('q', query).set('page', page).set('size', size);
+  search(query: string, page = 0, size = 100, filters?: CatalogFilters,
+         sort: ProductSort = defaultProductSort): Observable<CatalogPage> {
+    let params = new HttpParams().set('q', query).set('page', page).set('size', size)
+      .set('sortBy', sort.sortBy).set('nameDirection', sort.nameDirection).set('priceDirection', sort.priceDirection);
+    if (filters) {
+      params = params.set('exactAttributes', true);
+      for (const [key, value] of Object.entries(filters)) {
+        if (value !== null && value !== '' && value !== false) params = params.set(key, value);
+      }
+    }
     return this.http.get<CatalogPage>(`${this.catalogUrl}/search`, { params });
+  }
+
+  filterOptions(): Observable<CatalogFilterOptions> {
+    return this.http.get<CatalogFilterOptions>(`${this.catalogUrl}/filters`);
   }
 
   detail(itemId: string): Observable<CatalogItem> {

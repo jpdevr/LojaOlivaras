@@ -24,12 +24,18 @@
             </div>
           }
           <div class="wand-dialog-offer">
-            <strong class="wand-product-price">{{ item.priceGalleons }} <span>galeões</span></strong>
-            <app-wand-stock [stock]="item.stock" />
-            <button type="button" class="add-to-cart-button etched-control" [disabled]="!item.available || adding()"
-                    (click)="addToCart(item)">{{ adding() ? 'Adicionando…' : 'Adicionar ao carrinho' }}</button>
+            <strong class="wand-product-price">{{ formatMoney(item.priceGalleons) }}</strong>
+            @if (cartItemId() === null) {
+              <app-wand-stock [stock]="item.stock" />
+              @if (item.available) {
+                <app-wand-quantity [max]="item.stock" [disabled]="adding()" [(quantity)]="quantity" />
+              }
+              <button type="button" class="add-to-cart-button etched-control" [disabled]="!item.available || adding()"
+                      (click)="addToCart(item)">{{ adding() ? 'Adicionando…' : 'Adicionar ao carrinho' }}</button>
+            }
           </div>
           <span class="store-visually-hidden" role="status">{{ cartMessage() }}</span>
+          @if (cartError(); as message) { <p role="alert">{{ message }}</p> }
           <p class="wand-description">{{ item.description }}</p>
 
           <dl class="wand-specifications">

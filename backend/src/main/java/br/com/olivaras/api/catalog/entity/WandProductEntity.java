@@ -85,20 +85,31 @@ public class WandProductEntity {
                                             BigDecimal price, int stock, List<String> imageUrls) {
         WandProductEntity wand = new WandProductEntity();
         wand.slug = "loja-" + UUID.randomUUID();
-        wand.name = name;
-        wand.wood = wood;
-        wand.core = core;
-        wand.lengthInches = length;
-        wand.flexibility = flexibility;
-        wand.maker = maker;
-        wand.description = description;
         wand.canonTier = "STORE_ORIGINAL";
-        wand.priceGalleons = price;
         wand.stock = stock;
-        wand.imageUrl = imageUrls.getFirst();
-        wand.additionalImageUrls = imageUrls.subList(1, imageUrls.size()).toArray(String[]::new);
         wand.active = true;
+        wand.editSaleDetails(name, wood, core, length, flexibility, maker, description, price, imageUrls);
         return wand;
+    }
+
+    public void editSaleDetails(String name, String wood, String core, BigDecimal length, String flexibility,
+                                String maker, String description, BigDecimal price, List<String> imageUrls) {
+        this.name = name;
+        this.wood = wood;
+        this.core = core;
+        this.lengthInches = length;
+        this.flexibility = flexibility;
+        this.maker = maker;
+        this.description = description;
+        this.priceGalleons = price;
+        if (!imageUrls.isEmpty()) {
+            this.imageUrl = imageUrls.getFirst();
+            this.additionalImageUrls = imageUrls.subList(1, imageUrls.size()).toArray(String[]::new);
+        }
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
     }
 
     public static WandProductEntity personalWand(UUID customerId, String ownerName, String wood, String core,
@@ -129,9 +140,14 @@ public class WandProductEntity {
         active = false;
     }
 
-    public void decreaseStock(int quantity) {
+    public void setPersonalWandArchived(boolean archived) {
+        active = !archived;
+    }
+
+    public void recordPurchase(int quantity) {
         if (quantity < 1 || stock < quantity) throw new IllegalArgumentException("Estoque insuficiente");
-        stock -= quantity;
+        // Personal wands are made to order, with one unit per purchase.
+        if (customerOwnerId == null) stock -= quantity;
     }
 
     public boolean adjustStock(int change) {

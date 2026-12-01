@@ -7,10 +7,13 @@ import { CatalogItem, CatalogService } from '../core/catalog.service';
 import { WandDetailsService } from '../core/wand-details.service';
 import { WandImage } from './wand-image';
 import { WandStock } from './wand-stock';
+import { WandQuantity } from './wand-quantity';
+import { formatBrl } from './money';
+import { apiErrorMessage } from '../core/api';
 
 @Component({
   selector: 'app-wand-details-dialog',
-  imports: [WandImage, WandStock],
+  imports: [WandImage, WandStock, WandQuantity],
   templateUrl: './wand-details-dialog.html',
 })
 export class WandDetailsDialog {
@@ -35,6 +38,10 @@ export class WandDetailsDialog {
   readonly failed = signal(false);
   readonly adding = signal(false);
   readonly cartMessage = signal('');
+  readonly cartError = signal<string | null>(null);
+  readonly quantity = signal(1);
+  readonly cartItemId = this.details.cartItemId;
+  readonly formatMoney = formatBrl;
 
   constructor() {
     effect(() => {
@@ -56,9 +63,11 @@ export class WandDetailsDialog {
         this.related.set([]);
         this.failed.set(false);
         this.cartMessage.set('');
+        this.cartError.set(null);
+        this.quantity.set(1);
         if (!id) return EMPTY;
         return forkJoin({
-          wand: this.catalog.detail(id),
+          wand: this.cartItemId() === id ? this.cart.detail(id) : this.catalog.detail(id),
           related: this.catalog.related(id).pipe(catchError(() => of([]))),
         }).pipe(catchError(() => {
           this.failed.set(true);
@@ -73,6 +82,7 @@ export class WandDetailsDialog {
   }
 
   close(): void {
+    this.cartItemId.set(null);
     this.details.itemId.set(null);
   }
 
@@ -86,6 +96,7 @@ export class WandDetailsDialog {
   }
 
   openRelated(id: string): void {
+    this.cartItemId.set(null);
     this.details.itemId.set(id);
     this.dialog().nativeElement.scrollTop = 0;
     this.closeButton().nativeElement.focus();
@@ -99,15 +110,18 @@ export class WandDetailsDialog {
     if (this.adding() || !wand.available) return;
     this.adding.set(true);
     this.cartMessage.set('');
-    this.cart.add(wand.id, 1, wand).pipe(
+    this.cartError.set(null);
+    const quantity = Math.min(this.quantity(), wand.stock, 99);
+    this.cart.add(wand.id, quantity, wand).pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.adding.set(false)),
     ).subscribe({
       next: () => {
-        if (this.details.itemId() === wand.id) this.cartMessage.set('Varinha adicionada ao carrinho.');
+        if (this.details.itemId() === wand.id) this.cartMessage.set(`${quantity} unidade(s) adicionada(s) ao carrinho.`);
       },
-      error: () => {
-        if (this.details.itemId() === wand.id) this.cartMessage.set('Não foi possível adicionar a varinha ao carrinho.');
+      error: (error: unknown) => {
+        if (this.details.itemId() === wand.id) this.cartError.set(apiErrorMessage(error,
+          error instanceof Error ? error.message : `Não foi possível adicionar ${wand.name} ao carrinho.`));
       },
     });
   }

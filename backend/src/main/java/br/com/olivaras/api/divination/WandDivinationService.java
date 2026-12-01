@@ -34,6 +34,12 @@ public class WandDivinationService {
         return products.findByCustomerOwnerIdAndActiveTrue(customerId).map(CatalogItemResponse::from);
     }
 
+    @Transactional(readOnly = true)
+    public List<CatalogItemResponse> archive(UUID customerId) {
+        return products.findAllByCustomerOwnerIdAndOwnerNameIsNotNullOrderByUpdatedAtDesc(customerId).stream()
+                .filter(wand -> !wand.isActive()).map(CatalogItemResponse::from).toList();
+    }
+
     @Transactional
     public CatalogItemResponse reveal(UUID customerId, List<Integer> answers) {
         var customer = lockCustomer(customerId);
@@ -43,7 +49,7 @@ public class WandDivinationService {
     }
 
     @Transactional
-    public void destroy(UUID customerId, UUID wandId) {
+    public void archiveCurrent(UUID customerId, UUID wandId) {
         lockCustomer(customerId);
         var wand = products.findByCustomerOwnerIdAndActiveTrue(customerId).orElse(null);
         if (wand == null) return;
@@ -53,8 +59,19 @@ public class WandDivinationService {
         carts.findByUserIdForUpdate(customerId)
                 .flatMap(cart -> cartItems.findByCart_IdAndProduct_Id(cart.getId(), wandId))
                 .ifPresent(cartItems::delete);
-        // Keep the product available as a historical reference for existing order lines.
-        wand.retirePersonalWand();
+        wand.setPersonalWandArchived(true);
+    }
+
+    @Transactional
+    public CatalogItemResponse restore(UUID customerId, UUID wandId) {
+        lockCustomer(customerId);
+        if (products.findByCustomerOwnerIdAndActiveTrue(customerId).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Guarde sua varinha atual antes de restaurar outra.");
+        }
+        var wand = products.findByIdAndCustomerOwnerIdAndActiveFalseAndOwnerNameIsNotNull(wandId, customerId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Varinha guardada não encontrada"));
+        wand.setPersonalWandArchived(false);
+        return CatalogItemResponse.from(wand);
     }
 
     private UserEntity lockCustomer(UUID customerId) {

@@ -42,6 +42,10 @@ export class AuthService {
     return this.http.post<LoginResponse>(`${this.authUrl}/login`, request);
   }
 
+  adminLogin(username: string, password: string): Observable<LoginResponse> {
+    return this.http.post<LoginResponse>(`${this.authUrl}/admin/login`, { username, password });
+  }
+
   register(request: RegisterRequest): Observable<UserResponse> {
     return this.http.post<UserResponse>(`${this.authUrl}/register`, request);
   }

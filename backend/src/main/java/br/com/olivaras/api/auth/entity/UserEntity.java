@@ -26,6 +26,9 @@ public class UserEntity {
     @Column(nullable = false, length = 254)
     private String email;
 
+    @Column(name = "administrator_username", length = 80)
+    private String administratorUsername;
+
     @Column(name = "password_hash", length = 100)
     private String passwordHash;
 

@@ -18,7 +18,7 @@
       }
     </div>
 
-    <nav class="store-nav etched-control" aria-label="Navegação principal">
+    <nav class="store-nav customer-navigation etched-control" aria-label="Navegação principal">
       <div class="store-nav-start">
         <div class="store-links">
           <a class="store-nav-link etched-control" routerLink="/home" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
@@ -27,6 +27,9 @@
           <a class="store-nav-link etched-control" routerLink="/catalogo" routerLinkActive="active"
              [routerLinkActiveOptions]="{ paths: 'exact', queryParams: 'ignored', fragment: 'ignored', matrixParams: 'ignored' }">
             <app-store-icon name="catalog" /> Catálogo
+          </a>
+          <a class="store-nav-link etched-control" routerLink="/adivinhacao" routerLinkActive="active">
+            <app-store-icon name="wand" /> Teste de varinha
           </a>
           <details class="house-picker" name="store-disclosure" #housePicker
                    (keydown.escape)="closeMenu(housePicker)">
@@ -43,33 +46,40 @@
           </details>
         </div>
 
-        <form class="store-search" role="search" (submit)="$event.preventDefault(); submitSearch()">
-          <div class="search-control etched-control">
-            <input
-              id="product-search"
-              name="q"
-              type="search"
-              autocomplete="off"
-              placeholder="Buscar varinhas"
-              aria-label="Buscar varinhas"
-              [value]="query()"
-              (input)="updateQuery($event)"
-              [attr.aria-controls]="suggestions().length > 0 ? 'product-suggestions' : null">
-            <button type="submit" aria-label="Pesquisar"><app-store-icon name="search" /></button>
-          </div>
+        <div class="store-search-group">
+          <form #searchForm class="store-search" role="search" (submit)="$event.preventDefault(); submitSearch()"
+                (keydown.escape)="$event.preventDefault(); hideSuggestions()">
+            <div class="search-control etched-control">
+              <input
+                id="product-search"
+                name="q"
+                type="search"
+                autocomplete="off"
+                placeholder="Buscar varinhas"
+                aria-label="Buscar varinhas"
+                [value]="query()"
+                (input)="updateQuery($event)"
+                (focus)="showSuggestions()"
+                [attr.aria-controls]="visibleSuggestions().length > 0 ? 'product-suggestions' : null">
+              <button type="submit" aria-label="Pesquisar"><app-store-icon name="search" /></button>
+            </div>
 
-          @if (suggestions().length > 0) {
-            <ul id="product-suggestions" class="search-suggestions" aria-label="Sugestões de varinhas">
-              @for (item of suggestions(); track item.id) {
-                <li>
-                  <button type="button" (click)="searchForSuggestion(item)">
-                    {{ item.name }} <span>{{ item.priceGalleons }} galeões</span>
-                  </button>
-                </li>
-              }
-            </ul>
-          }
-        </form>
+            @if (visibleSuggestions().length > 0) {
+              <ul id="product-suggestions" class="search-suggestions" aria-label="Sugestões de varinhas">
+                @for (item of visibleSuggestions(); track item.id) {
+                  <li>
+                    <button type="button" (click)="searchForSuggestion(item)">
+                      <app-wand-image [name]="item.name" [imageUrl]="item.imageUrl" aria-hidden="true" />
+                      <strong>{{ item.name }}</strong>
+                      <span>{{ formatBrl(item.priceGalleons) }}</span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+          </form>
+          <ng-content select="[catalog-filters]" />
+        </div>
       </div>
 
       <div class="store-menu-actions">
@@ -83,13 +93,13 @@
 
         <details class="account-menu" name="store-disclosure" #accountMenu
                  (keydown.escape)="closeMenu(accountMenu)">
-          <summary>
+          <summary class="account-trigger etched-control">
             <app-store-icon name="profile" />
             <span class="account-name">{{ user() ? user()!.profileName : 'Minha conta' }}</span>
           </summary>
           <ul class="etched-control" (click)="accountMenu.open = false">
             @if (!user() || canShop()) {
-              <li><a routerLink="/profile"><app-store-icon name="profile" /> Meu perfil</a></li>
+              <li><a class="profile-menu-link" routerLink="/profile"><app-store-icon name="profile" /> Meu perfil</a></li>
               @if (canShop()) {
                 <li><a routerLink="/adivinhacao"><app-store-icon name="wand" /> Minha varinha</a></li>
               }

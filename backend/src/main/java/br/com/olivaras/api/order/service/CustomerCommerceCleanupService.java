@@ -29,6 +29,7 @@ public class CustomerCommerceCleanupService {
         carts.deleteByUser_Id(userId);
         wishlists.clearForUser(userId);
         orders.anonymizeShippingData(userId);
-        products.findByCustomerOwnerIdAndActiveTrue(userId).ifPresent(WandProductEntity::retirePersonalWand);
+        products.findAllByCustomerOwnerIdAndOwnerNameIsNotNullOrderByUpdatedAtDesc(userId)
+                .forEach(WandProductEntity::retirePersonalWand);
     }
 }

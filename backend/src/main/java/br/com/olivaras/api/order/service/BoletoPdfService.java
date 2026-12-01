@@ -10,6 +10,8 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.text.NumberFormat;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -26,19 +28,21 @@ public class BoletoPdfService {
 
     public byte[] create(StoreOrderEntity order, List<OrderItemResponse> items) {
         List<String> lines = new ArrayList<>();
+        NumberFormat reais = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR"));
         OrderAddressResponse address = OrderAddressResponse.from(order);
         lines.add("Pedido: " + order.getId());
         lines.add("Referencia: " + order.getPaymentReference());
         lines.add("Status: " + order.getStatus() + " | Pagamento: " + order.getPaymentStatus());
         lines.add("Vencimento simulado: " + format(order.getPaymentExpiresAt()));
-        lines.add("Valor total: " + order.getTotalGalleons() + " galeoes");
+        lines.add("Frete: " + reais.format(order.getShippingBrl()));
+        lines.add("Valor total: " + reais.format(order.getTotalGalleons()));
         lines.add("Codigo de pagamento ficticio: " + order.getPaymentInstructions());
         lines.add("");
         lines.add("Itens do pedido:");
         for (OrderItemResponse item : items) {
             lines.add(item.name() + " | quantidade: " + item.quantity()
-                    + " | unitario: " + item.unitPriceGalleons()
-                    + " galeoes | total: " + item.lineTotalGalleons() + " galeoes");
+                    + " | unitario: " + reais.format(item.unitPriceGalleons())
+                    + " | total: " + reais.format(item.lineTotalGalleons()));
         }
         lines.add("");
         lines.add("Endereco de entrega:");
@@ -86,6 +90,6 @@ public class BoletoPdfService {
     private String ascii(String value) {
         String normalized = Normalizer.normalize(value == null ? "" : value, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}+", "");
-        return normalized.replaceAll("[^\\x20-\\x7E]", "?");
+        return normalized.replace('\u00a0', ' ').replaceAll("[^\\x20-\\x7E]", "?");
     }
 }

@@ -2,6 +2,7 @@
 
 <main class="cart-page page-shell">
   @if (errorMessage(); as error) { <p role="alert">{{ error }}</p> }
+  @if (notice(); as message) { <p role="status">{{ message }}</p> }
   @if (isCustomer() && transferNotice(); as notice) { <p role="status">{{ notice }}</p> }
   @if (isCustomer() && transferNeedsRetry()) {
     <button type="button" [disabled]="working()" (click)="retryTransfer()">Tentar transferência novamente</button>
@@ -20,7 +21,7 @@
                      [disabled]="!availableItems().length" (change)="toggleAll()">
               Selecionar todos ({{ currentCart.totalItems }})
             </label>
-            <button type="button" [disabled]="working()" (click)="clear()">Esvaziar carrinho</button>
+            <button type="button" [disabled]="working()" (click)="askToRemove('all')">Esvaziar carrinho</button>
           </div>
           <ul class="cart-items-list">
             @for (item of currentCart.items; track item.itemId) {
@@ -30,18 +31,24 @@
                          [attr.aria-label]="'Selecionar ' + item.name" (change)="toggleItem(item)">
                   <app-wand-image class="cart-item-image" [name]="item.name" [imageUrl]="item.imageUrl" />
                   <div class="cart-item-copy">
-                    <h2>{{ item.name }}</h2>
-                    <strong>{{ item.lineTotalGalleons }} galeões</strong>
-                    <small>{{ item.unitPriceGalleons }} por unidade</small>
-                    @if (!item.available) { <small>Quantidade indisponível em estoque</small> }
+                    <h2><button class="wand-details-trigger" type="button" aria-haspopup="dialog"
+                                (click)="openDetails(item)">{{ item.name }}</button></h2>
+                    <strong>{{ formatMoney(item.lineTotalGalleons) }}</strong>
+                    <small>{{ formatMoney(item.unitPriceGalleons) }} por unidade</small>
+                    @if (!item.available) {
+                      <small role="status">
+                        {{ item.name }}: {{ item.availableStock ? 'só ' + item.availableStock + ' unidade(s) em estoque.' : 'indisponível.' }}
+                      </small>
+                    }
                   </div>
                   <div class="cart-item-actions">
-                    <button type="button" [disabled]="working()" (click)="remove(item)">Remover</button>
+                    <button type="button" [disabled]="working()" (click)="askToRemove(item)">Remover</button>
                     <div class="cart-stepper" role="group" [attr.aria-label]="'Quantidade de ' + item.name">
-                      <button type="button" aria-label="Diminuir quantidade" [disabled]="working() || item.quantity <= 1"
+                      <button type="button" [attr.aria-label]="item.quantity === 1 ? 'Remover última unidade' : 'Diminuir quantidade'" [disabled]="working()"
                               (click)="changeQuantity(item, -1)">−</button>
                       <span>{{ item.quantity }}</span>
-                      <button type="button" aria-label="Aumentar quantidade" [disabled]="working() || !item.available || item.quantity >= 99"
+                      <button type="button" aria-label="Aumentar quantidade"
+                              [disabled]="working() || !item.available || item.quantity >= 99 || item.quantity >= (item.availableStock ?? 99)"
                               (click)="changeQuantity(item, 1)">+</button>
                     </div>
                   </div>
@@ -53,7 +60,7 @@
 
         <aside class="cart-summary arch-frame" aria-labelledby="cart-summary-title">
           <h2 id="cart-summary-title">Resumo</h2>
-          <div class="cart-summary-total"><span>Total selecionado</span><strong>{{ selectedTotal() }} galeões</strong></div>
+          <div class="cart-summary-total"><span>Subtotal selecionado</span><strong>{{ formatMoney(selectedTotal()) }}</strong></div>
           <button type="button" [disabled]="working() || !selectedQuantity()" (click)="continueCheckout()">
             Continuar ({{ selectedQuantity() }})
           </button>
@@ -65,4 +72,17 @@
   } @else {
     <button type="button" (click)="loadCart()">Tentar novamente</button>
   }
+
+  <dialog #removalDialog class="wand-dialog" aria-labelledby="remove-cart-title" (close)="proposedRemoval.set(null)">
+    @if (proposedRemoval(); as removal) {
+      <div class="wand-dialog-frame arch-frame">
+        <h2 id="remove-cart-title">{{ removal === 'all' ? 'Esvaziar carrinho?' : 'Remover do carrinho?' }}</h2>
+        <p>{{ removal === 'all' ? 'Todos os itens serão removidos.' : removal.name + ' será removida do carrinho.' }}</p>
+        <div class="wand-destroy-actions">
+          <button type="button" autofocus (click)="cancelRemoval()">Cancelar</button>
+          <button type="button" (click)="confirmRemoval(removal)">Confirmar remoção</button>
+        </div>
+      </div>
+    }
+  </dialog>
 </main>

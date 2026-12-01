@@ -10,14 +10,7 @@
     @if (sortedItems().length > 0) {
       <div class="wishlist-toolbar">
         <strong>Favoritos ({{ items().length }})</strong>
-        <label for="wishlist-sort">
-          Ordenar por
-          <select id="wishlist-sort" [ngModel]="sortBy()" (ngModelChange)="sortBy.set($event)">
-            <option value="name">Nome (A–Z)</option>
-            <option value="price-ascending">Menor preço</option>
-            <option value="price-descending">Maior preço</option>
-          </select>
-        </label>
+        <app-product-sort-controls [sort]="sort()" (sortChange)="sort.set($event)" />
       </div>
       <ul aria-label="Varinhas favoritas">
         @for (item of sortedItems(); track item.itemId) {

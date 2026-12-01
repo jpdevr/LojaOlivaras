@@ -28,6 +28,6 @@ public record CatalogItemResponse(
         return new CatalogItemResponse(item.getId(), item.getSlug(), item.getName(), item.getOwnerName(),
                 item.getWood(), item.getCore(), item.getLengthInches(), item.getFlexibility(), item.getMaker(),
                 item.getDescription(), item.getCanonTier(), item.getSourceReference(), item.getPriceGalleons(),
-                item.getStock() > 0, item.getStock(), item.getImageUrl(), item.getImageUrls());
+                item.isActive() && item.getStock() > 0, item.getStock(), item.getImageUrl(), item.getImageUrls());
     }
 }

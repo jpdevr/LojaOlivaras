@@ -1,10 +1,12 @@
 package br.com.olivaras.api.auth.service;
 
+import br.com.olivaras.api.auth.dto.AdminLoginRequest;
 import br.com.olivaras.api.auth.dto.LoginRequest;
 import br.com.olivaras.api.auth.dto.LoginResponse;
 import br.com.olivaras.api.auth.dto.RegisterRequest;
 import br.com.olivaras.api.auth.dto.UserResponse;
 import br.com.olivaras.api.auth.entity.UserEntity;
+import br.com.olivaras.api.auth.entity.Role;
 import br.com.olivaras.api.auth.repository.UserRepository;
 import java.util.Locale;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -42,11 +44,26 @@ public class AuthService {
         UserEntity user = users.findByEmailIgnoreCase(normalizeEmail(request.email()))
                 .filter(UserEntity::isActive)
                 .orElseThrow(this::invalidCredentials);
-        String hash = user.getPasswordHash();
-        if (hash == null || !passwordEncoder.matches(request.password(), hash)) {
+        if (!validPassword(user, request.password())) {
             throw invalidCredentials();
         }
         return tokens.issueFor(user);
+    }
+
+    @Transactional(readOnly = true)
+    public LoginResponse adminLogin(AdminLoginRequest request) {
+        String username = normalizeEmail(request.username());
+        var account = username.contains("@")
+                ? users.findByEmailIgnoreCase(username).filter(user -> user.isActive() && user.getRole() == Role.ADMIN)
+                : users.findByAdministratorUsernameAndRoleAndActiveTrue(username, Role.ADMIN);
+        UserEntity user = account.filter(admin -> validPassword(admin, request.password()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuário ou senha inválidos"));
+        return tokens.issueFor(user);
+    }
+
+    private boolean validPassword(UserEntity user, String password) {
+        String hash = user.getPasswordHash();
+        return hash != null && passwordEncoder.matches(password, hash);
     }
 
     private UserEntity saveNewUser(UserEntity user) {

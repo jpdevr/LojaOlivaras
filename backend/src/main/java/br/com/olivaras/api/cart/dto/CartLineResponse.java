@@ -5,12 +5,13 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 public record CartLineResponse(UUID itemId, String name, int quantity, BigDecimal unitPriceGalleons,
-                               BigDecimal lineTotalGalleons, boolean available, String imageUrl) {
+                               BigDecimal lineTotalGalleons, boolean available, int availableStock, String imageUrl) {
     public static CartLineResponse from(CartItemEntity item) {
         var product = item.getProduct();
         BigDecimal lineTotal = product.getPriceGalleons().multiply(BigDecimal.valueOf(item.getQuantity()));
+        int availableStock = product.isActive() ? product.getStock() : 0;
         return new CartLineResponse(product.getId(), product.getName(), item.getQuantity(),
                 product.getPriceGalleons(), lineTotal,
-                product.isActive() && product.getStock() >= item.getQuantity(), product.getImageUrl());
+                availableStock >= item.getQuantity(), availableStock, product.getImageUrl());
     }
 }

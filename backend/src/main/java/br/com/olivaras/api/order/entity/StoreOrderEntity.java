@@ -55,6 +55,9 @@ public class StoreOrderEntity {
     @Column(name = "total_galleons", nullable = false, precision = 12, scale = 2)
     private BigDecimal totalGalleons;
 
+    @Column(name = "shipping_brl", nullable = false, precision = 12, scale = 2)
+    private BigDecimal shippingBrl = BigDecimal.ZERO;
+
     @Column(nullable = false, length = 120)
     private String recipient;
 
@@ -91,11 +94,12 @@ public class StoreOrderEntity {
     protected StoreOrderEntity() {}
 
     public StoreOrderEntity(UserEntity customer, AddressEntity address, String customerCpf, BigDecimal totalGalleons,
-                            String paymentReference, String paymentMethod, String paymentInstructions,
+                            BigDecimal shippingBrl, String paymentReference, String paymentMethod, String paymentInstructions,
                             Instant paymentExpiresAt) {
         this.customer = customer;
         this.customerCpf = customerCpf;
         this.totalGalleons = totalGalleons;
+        this.shippingBrl = shippingBrl;
         this.paymentReference = paymentReference;
         this.paymentMethod = paymentMethod;
         this.paymentInstructions = paymentInstructions;
@@ -125,6 +129,7 @@ public class StoreOrderEntity {
     public Instant getDeliveredAt() { return deliveredAt; }
     public String getPaymentInstructions() { return paymentInstructions; }
     public BigDecimal getTotalGalleons() { return totalGalleons; }
+    public BigDecimal getShippingBrl() { return shippingBrl; }
     public String getRecipient() { return recipient; }
     public String getZipCode() { return zipCode; }
     public String getStreet() { return street; }

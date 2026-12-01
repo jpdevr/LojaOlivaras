@@ -37,31 +37,27 @@
       </div>
       @if (actionError(); as message) { <p role="alert">{{ message }}</p> }
       <div class="divination-purchase">
-        <strong>{{ personal.priceGalleons }} galeões</strong>
+        <strong>{{ formatMoney(personal.priceGalleons) }}</strong>
         <div class="divination-purchase-actions">
-          <button class="divination-danger" type="button" [disabled]="adding() || destroying()"
-                  (click)="askToDestroy()">Destruir varinha</button>
-          @if (personal.available) {
-            <button class="divination-button" type="button" [disabled]="adding() || destroying()" (click)="addToCart(personal)">
-              <app-store-icon name="cart" /> {{ adding() ? 'Levando ao carrinho…' : 'Levar ao carrinho' }}
-            </button>
-          } @else {
-            <span>Varinha adquirida</span>
-            <a class="button-link etched-control" routerLink="/orders">Ver meus pedidos</a>
-          }
+          <button type="button" [disabled]="adding() || archiving()"
+                  (click)="askToArchive()">Guardar e refazer teste</button>
+          <button class="divination-button" type="button" [disabled]="!personal.available || adding() || archiving()"
+                  (click)="addToCart(personal)">
+            <app-store-icon name="cart" /> {{ adding() ? 'Levando ao carrinho…' : 'Levar ao carrinho' }}
+          </button>
         </div>
       </div>
-      <dialog #destroyDialog class="wand-dialog wand-destroy-dialog" role="alertdialog"
-              aria-labelledby="destroy-wand-title" aria-describedby="destroy-wand-warning"
-              (cancel)="cancelDestruction($event)">
+      <dialog #archiveDialog class="wand-dialog wand-destroy-dialog" role="alertdialog"
+              aria-labelledby="archive-wand-title" aria-describedby="archive-wand-notice"
+              (cancel)="cancelArchive($event)">
         <div class="wand-dialog-frame arch-frame">
-          <h3 id="destroy-wand-title">Destruir varinha</h3>
-          <p id="destroy-wand-warning">Somente uma varinha escolhe seu bruxo. Se destruí-la, você a perderá e talvez não consiga a mesma de novo. Deseja prosseguir?</p>
-          @if (destroyError(); as message) { <p role="alert">{{ message }}</p> }
+          <h3 id="archive-wand-title">Guardar esta varinha?</h3>
+          <p id="archive-wand-notice">Ela ficará na sua coleção pessoal e sairá do carrinho. Você poderá começar outro teste.</p>
+          @if (archiveError(); as message) { <p role="alert">{{ message }}</p> }
           <div class="wand-destroy-actions">
-            <button type="button" autofocus [disabled]="destroying()" (click)="cancelDestruction()">Cancelar</button>
-            <button class="divination-danger" type="button" [disabled]="destroying()" (click)="destroyWand(personal.id)">
-              {{ destroying() ? 'Destruindo…' : 'Sim, destruir varinha' }}
+            <button type="button" autofocus [disabled]="archiving()" (click)="cancelArchive()">Cancelar</button>
+            <button type="button" [disabled]="archiving()" (click)="archiveWand(personal.id)">
+              {{ archiving() ? 'Guardando…' : 'Guardar varinha' }}
             </button>
           </div>
         </div>
@@ -93,8 +89,29 @@
         <div class="divination-sigil" aria-hidden="true">✦</div>
         <h2 #stageTitle tabindex="-1">Qual varinha escolheu você?</h2>
         <p>Responda a dez perguntas. Suas escolhas revelarão a madeira, o núcleo e a forma da sua varinha.</p>
-        <button class="divination-button" type="button" (click)="start()">Iniciar a Adivinhação <span aria-hidden="true">✦</span></button>
+        <button class="divination-button" type="button" [disabled]="restoring()" (click)="start()">Iniciar a Adivinhação <span aria-hidden="true">✦</span></button>
       </div>
     }
   </section>
+  @if ((savedWands().length || historyError()) && !revealing() && (!started() || wand())) {
+    <section class="divination-collection arch-frame" aria-labelledby="saved-wands-heading">
+      <h2 id="saved-wands-heading">Varinhas guardadas</h2>
+      @if (historyError(); as message) {
+        <p role="alert">{{ message }} <button type="button" (click)="loadArchive()">Tentar novamente</button></p>
+      }
+      <ul>
+        @for (saved of savedWands(); track saved.id) {
+          <li>
+            <app-wand-image class="wand-product-image" [name]="'Varinha de ' + saved.wood" [imageUrl]="saved.imageUrl" />
+            <h3>Varinha de {{ saved.wood }}</h3>
+            <p>{{ saved.core }} · {{ saved.flexibility }}</p>
+            @if (saved.lengthInches; as inches) { <p>{{ formatLength(inches) }} polegadas</p> }
+            @if (!wand()) {
+              <button type="button" [disabled]="restoring() || loading()" (click)="restoreWand(saved.id)">Recuperar varinha</button>
+            }
+          </li>
+        }
+      </ul>
+    </section>
+  }
 </main>

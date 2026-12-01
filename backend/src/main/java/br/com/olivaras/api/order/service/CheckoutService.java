@@ -85,31 +85,37 @@ public class CheckoutService {
         List<WandProductEntity> lockedProducts = products.findPurchasableForUpdate(productIds, userId);
         Map<UUID, WandProductEntity> productById = lockedProducts.stream()
                 .collect(Collectors.toMap(WandProductEntity::getId, Function.identity()));
-        if (productById.size() != productIds.size()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Um ou mais produtos não estão mais disponíveis");
-        }
-
-        BigDecimal total = BigDecimal.ZERO;
+        BigDecimal subtotal = BigDecimal.ZERO;
         for (CartItemEntity line : lines) {
             WandProductEntity product = productById.get(line.getProduct().getId());
+            if (product == null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        line.getProduct().getName() + " não está mais disponível");
+            }
             if (product.getStock() < line.getQuantity()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Estoque insuficiente para o item: " + product.getName());
             }
-            total = total.add(product.getPriceGalleons().multiply(BigDecimal.valueOf(line.getQuantity())));
+            subtotal = subtotal.add(product.getPriceGalleons().multiply(BigDecimal.valueOf(line.getQuantity())));
         }
 
+        BigDecimal shipping = ShippingPolicy.STORE.amountFor(subtotal);
+        BigDecimal total = subtotal.add(shipping);
+        if (total.precision() - total.scale() > 10) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "O total do pedido ultrapassa o limite. Compre os itens em pedidos separados.");
+        }
         Instant now = Instant.now();
         Instant paymentExpiresAt = now.plus(request.paymentMethod().simulationDelay());
         String paymentReference = "SIM-" + UUID.randomUUID();
         String paymentInstructions = paymentInstructions(request.paymentMethod(), paymentReference, total,
                 paymentExpiresAt);
         String cpfDigits = request.cpf().replaceAll("\\D", "");
-        StoreOrderEntity order = orders.saveAndFlush(new StoreOrderEntity(user, address, cpfDigits, total,
+        StoreOrderEntity order = orders.saveAndFlush(new StoreOrderEntity(user, address, cpfDigits, total, shipping,
                 paymentReference, request.paymentMethod().name(), paymentInstructions, paymentExpiresAt));
         for (CartItemEntity line : lines) {
             WandProductEntity product = productById.get(line.getProduct().getId());
-            product.decreaseStock(line.getQuantity());
+            product.recordPurchase(line.getQuantity());
             orderItems.save(new OrderItemEntity(order, product, line.getQuantity()));
         }
         products.flush();

@@ -1,0 +1,14 @@
+**
+!backend/
+!backend/Dockerfile
+!backend/pom.xml
+!backend/src/
+!backend/src/**
+!frontend/
+!frontend/public/
+!frontend/public/assets/
+!frontend/public/assets/wands/
+!frontend/public/assets/wands/catalogo/
+!frontend/public/assets/wands/catalogo/**
+!frontend/public/assets/wands/personalizadas/
+!frontend/public/assets/wands/personalizadas/**

@@ -10,6 +10,8 @@ import { WishlistItem, WishlistService } from '../core/wishlist.service';
 import { WandImage } from './wand-image';
 import { flyToCart } from './cart-flight';
 import { WandStock } from './wand-stock';
+import { formatBrl } from './money';
+import { apiErrorMessage } from '../core/api';
 
 @Component({
   selector: 'app-wand-card',
@@ -36,6 +38,8 @@ export class WandCard {
   readonly pendingCart = signal(false);
   readonly favoriteMessage = signal<string | null>(null);
   readonly cartAnnouncement = signal('');
+  readonly cartError = signal<string | null>(null);
+  readonly formatMoney = formatBrl;
 
   openDetails(): void {
     this.details.itemId.set(this.itemId());
@@ -70,19 +74,21 @@ export class WandCard {
     if (!item.available || this.pendingCart()) return;
     this.pendingCart.set(true);
     this.cartAnnouncement.set('');
+    this.cartError.set(null);
     this.cart.add(this.itemId(), 1, item).pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.pendingCart.set(false)),
     ).subscribe({
       next: () => {
-        this.cartAnnouncement.set(`${item.name} adicionada ao carrinho.`);
+        this.cartAnnouncement.set(`Uma unidade de ${item.name} adicionada ao carrinho.`);
         const animation = flyToCart(this.wandPreview().nativeElement);
         if (animation) {
           const cancelOnDestroy = this.destroyRef.onDestroy(() => animation.cancel());
           void animation.finished.then(cancelOnDestroy, cancelOnDestroy);
         }
       },
-      error: () => this.cartAnnouncement.set('Não foi possível adicionar ao carrinho.'),
+      error: (error: unknown) => this.cartError.set(apiErrorMessage(error,
+        error instanceof Error ? error.message : `Não foi possível adicionar ${item.name} ao carrinho.`)),
     });
   }
 }

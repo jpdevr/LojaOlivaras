@@ -2,61 +2,85 @@ import { ChangeDetectorRef, Component, DestroyRef, ElementRef, effect, inject, s
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
-import { AdminApi, NewWand, StockItem, StockPage } from './admin-api';
 import { apiErrorMessage } from '../core/api';
+import { formatBrl } from '../shared/money';
+import { WandImage } from '../shared/wand-image';
+import { AdminInventoryApi, StockEvent, StockItem, StockPage, StockQuery, WandDraft } from './admin-inventory-api';
 
-type StockEditor = { type: 'create' } | { type: 'adjust'; item: StockItem };
+type Editor = { type: 'create' }
+  | { type: 'edit' | 'adjust' | 'visibility'; item: StockItem }
+  | { type: 'history'; item?: StockItem };
 
 @Component({
   selector: 'app-admin-inventory',
-  imports: [FormsModule],
+  imports: [FormsModule, WandImage],
   templateUrl: './admin-inventory.html',
 })
 export class AdminInventory {
-  private readonly api = inject(AdminApi);
+  private readonly api = inject(AdminInventoryApi);
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly editorDialog = viewChild.required<ElementRef<HTMLDialogElement>>('editorDialog');
-  readonly criteria = signal({ search: '', page: 0 });
+  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('stockDialog');
+  readonly criteria = signal<StockQuery>({ search: '', page: 0, availability: 'ALL', sort: 'NAME' });
   readonly stock = signal<StockPage | null>(null);
-  readonly editor = signal<StockEditor | null>(null);
+  readonly editor = signal<Editor | null>(null);
+  readonly history = signal<StockEvent[] | null>(null);
   readonly loadFailed = signal(false);
   readonly saving = signal(false);
   readonly message = signal('');
   readonly error = signal('');
-  readonly number = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
-  readonly imageLabels = ['Imagem principal', 'Imagem complementar 1', 'Imagem complementar 2'];
+  readonly money = formatBrl;
+  readonly date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  readonly dateValue = Date.parse;
+  readonly eventLabels: Record<StockEvent['event'], string> = {
+    CREATED: 'Cadastrada', EDITED: 'Editada', ADJUSTMENT: 'Ajuste de estoque',
+    STOCK: 'Movimentação de estoque', PUBLISHED: 'Publicada', HIDDEN: 'Ocultada',
+  };
+  readonly imageLabels = ['Imagem de capa', 'Imagem extra 1', 'Imagem extra 2'];
   selectedImages: (File | null)[] = [null, null, null];
   search = '';
+  availability: StockQuery['availability'] = 'ALL';
+  sort: StockQuery['sort'] = 'NAME';
   quantity: number | null = null;
   direction: 'in' | 'out' = 'in';
-  draft: NewWand = this.emptyWand();
+  draft = this.wandDraft();
 
   constructor() {
     effect((onCleanup) => {
-      const { search, page } = this.criteria();
+      const query = this.criteria();
       this.loadFailed.set(false);
       this.stock.set(null);
-      const request = this.api.stock(search, page).subscribe({
+      const request = this.api.stock(query).subscribe({
         next: (stock) => this.stock.set(stock),
         error: () => this.loadFailed.set(true),
+      });
+      onCleanup(() => request.unsubscribe());
+    });
+
+    effect((onCleanup) => {
+      const editor = this.editor();
+      if (editor?.type !== 'history') return;
+      this.history.set(null);
+      const request = this.api.history(editor.item?.id).subscribe({
+        next: (history) => this.history.set(history),
+        error: () => this.error.set('Não foi possível carregar as movimentações.'),
       });
       onCleanup(() => request.unsubscribe());
     });
   }
 
   filter(): void {
-    this.criteria.set({ search: this.search.trim(), page: 0 });
+    this.criteria.set({ search: this.search.trim(), page: 0, availability: this.availability, sort: this.sort });
   }
 
   goToPage(page: number): void {
-    this.criteria.update((criteria) => ({ ...criteria, page }));
+    this.criteria.update((query) => ({ ...query, page }));
   }
 
-  beginCreate(): void {
-    this.draft = this.emptyWand();
+  beginWand(item?: StockItem): void {
+    this.draft = this.wandDraft(item);
     this.selectedImages = [null, null, null];
-    this.openEditor({ type: 'create' });
+    this.openEditor(item ? { type: 'edit', item } : { type: 'create' });
   }
 
   beginAdjustment(item: StockItem): void {
@@ -65,42 +89,61 @@ export class AdminInventory {
     this.openEditor({ type: 'adjust', item });
   }
 
-  cancel(): void {
-    if (!this.saving()) this.editorDialog().nativeElement.close();
+  beginVisibility(item: StockItem): void {
+    this.openEditor({ type: 'visibility', item });
   }
 
-  selectImage(index: number, event: Event): void {
+  beginHistory(item?: StockItem): void {
+    this.openEditor({ type: 'history', item });
+  }
+
+  cancel(): void {
+    if (!this.saving()) this.dialog().nativeElement.close();
+  }
+
+  closeFromOutside(event: MouseEvent): void {
+    const dialog = this.dialog().nativeElement;
+    if (event.target !== dialog) return;
+    const { left, right, top, bottom } = dialog.getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
+      this.cancel();
+    }
+  }
+
+  get hasCompleteGallery(): boolean {
+    return this.selectedImages.every((file) => file !== null);
+  }
+
+  selectImage(event: Event, index: number): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.item(0) ?? null;
     this.error.set('');
-    if (file && file.size > 5 * 1024 * 1024) {
+    if (file && (file.size === 0 || file.size > 5 * 1024 * 1024)) {
       input.value = '';
       this.selectedImages[index] = null;
-      this.error.set('Cada imagem pode ter até 5 MB.');
+      this.error.set('Cada imagem deve ter conteúdo e até 5 MB.');
       return;
     }
     this.selectedImages[index] = file;
   }
 
-  saveWand(): void {
-    if (!Number.isInteger(this.draft.stock)) {
+  saveWand(editId?: string): void {
+    if (!editId && !Number.isInteger(this.draft.stock)) {
       this.error.set('Informe um número inteiro de unidades.');
       return;
     }
-    if (!this.selectedImages[0]) {
-      this.error.set('Selecione a imagem principal.');
+    if (!editId && !this.hasCompleteGallery) {
+      this.error.set('Envie a capa e as duas imagens extras.');
       return;
     }
-    const images = this.selectedImages.filter((image): image is File => image !== null);
-    this.save(this.api.createWand({
-      ...this.draft,
-      name: this.draft.name.trim(),
-      description: this.draft.description.trim(),
-    }, images), (item) => {
-      this.search = item.name;
-      this.filter();
-      return `Varinha cadastrada com ${this.number.format(item.stock)} unidade(s).`;
-    });
+    if (!this.selectedImages[0] && this.selectedImages.slice(1).some((file) => file !== null)) {
+      this.error.set('Selecione uma nova capa para substituir a galeria.');
+      return;
+    }
+    const wand = { ...this.draft, name: this.draft.name.trim(), description: this.draft.description.trim() };
+    const images = this.selectedImages.filter((file): file is File => file !== null);
+    this.save(this.api.saveWand(wand, images, editId),
+      (item) => `${item.name} ${editId ? 'atualizada' : 'cadastrada'}.`);
   }
 
   adjustStock(item: StockItem): void {
@@ -108,19 +151,21 @@ export class AdminInventory {
       this.error.set('Informe uma quantidade inteira maior que zero.');
       return;
     }
-    const change = this.direction === 'out' ? -this.quantity : this.quantity;
-    this.save(this.api.adjustStock(item.id, change), (updated) => {
-      this.goToPage(this.criteria().page);
-      return `Estoque atualizado para ${this.number.format(updated.stock)} unidade(s).`;
-    });
+    const change = this.direction === 'in' ? this.quantity : -this.quantity;
+    this.save(this.api.adjustStock(item.id, change), (updated) => `Estoque atualizado para ${updated.stock} unidade(s).`);
   }
 
-  private openEditor(editor: StockEditor): void {
+  changeVisibility(item: StockItem): void {
+    this.save(this.api.setVisibility(item.id, !item.active),
+      (updated) => `${updated.name} ${updated.active ? 'publicada' : 'ocultada'}.`);
+  }
+
+  private openEditor(editor: Editor): void {
     this.error.set('');
     this.message.set('');
     this.editor.set(editor);
     this.changeDetector.detectChanges();
-    this.editorDialog().nativeElement.showModal();
+    this.dialog().nativeElement.showModal();
   }
 
   private save(request: Observable<StockItem>, onSaved: (item: StockItem) => string): void {
@@ -132,6 +177,7 @@ export class AdminInventory {
         this.saving.set(false);
         this.cancel();
         this.message.set(onSaved(item));
+        this.goToPage(0);
       },
       error: (error: unknown) => {
         this.saving.set(false);
@@ -140,10 +186,17 @@ export class AdminInventory {
     });
   }
 
-  private emptyWand(): NewWand {
+  private wandDraft(item?: StockItem): WandDraft {
     return {
-      name: '', description: '', priceGalleons: null, stock: 0, wood: '', core: '', lengthInches: null,
-      flexibility: '', maker: '',
+      name: item?.name ?? '',
+      description: item?.description ?? '',
+      priceGalleons: item?.priceGalleons ?? null,
+      stock: item?.stock ?? 0,
+      wood: item?.wood ?? '',
+      core: item?.core ?? '',
+      lengthInches: item?.lengthInches ?? null,
+      flexibility: item?.flexibility ?? '',
+      maker: item?.maker ?? '',
     };
   }
 }

@@ -12,7 +12,7 @@
       <section aria-labelledby="checkout-customer-title">
         <h2 id="checkout-customer-title">Dados do cliente</h2>
         <label for="checkout-cpf">CPF</label>
-        <input id="checkout-cpf" name="cpf" type="text" inputmode="numeric" maxlength="14"
+        <input #cpfField id="checkout-cpf" name="cpf" type="text" inputmode="numeric" maxlength="14"
                placeholder="000.000.000-00" required [(ngModel)]="cpf" (blur)="cpfTouched = true"
                [attr.aria-invalid]="cpfTouched && !validCpf()"
                [attr.aria-describedby]="cpfTouched && !validCpf() ? 'checkout-cpf-error' : null">
@@ -57,16 +57,28 @@
       <section aria-labelledby="checkout-summary-title">
         <h2 id="checkout-summary-title">Resumo</h2>
         @for (item of selectedItems(); track item.itemId) {
-          <p>{{ item.name }} — {{ item.quantity }} × {{ item.unitPriceGalleons }} =
-            {{ item.lineTotalGalleons }} galeões</p>
+          <p>{{ item.name }} — {{ item.quantity }} × {{ formatMoney(item.unitPriceGalleons) }} =
+            {{ formatMoney(item.lineTotalGalleons) }}</p>
+          @if (!item.available) { <p role="alert">Quantidade indisponível para {{ item.name }}.</p> }
         }
-        <p>Total: {{ selectedTotal() }} galeões</p>
+        <p>Subtotal: {{ formatMoney(selectedTotal()) }}</p>
+        @if (shippingError(); as message) {
+          <p role="alert">{{ message }} <button type="button" (click)="loadShipping()">Tentar novamente</button></p>
+        } @else if (shipping() !== null && selectedAddressId) {
+          <p>Frete: {{ shipping() === 0 ? 'Grátis' : formatMoney(shipping()!) }}</p>
+          <p><strong>Total: {{ formatMoney(selectedTotal() + shipping()!) }}</strong></p>
+        } @else if (selectedAddressId) {
+          <p role="status">Consultando o frete…</p>
+        }
         @if (!canConfirm()) {
           <p role="alert">Um item selecionado ficou indisponível. <a routerLink="/cart">Revise o carrinho</a>.</p>
         }
       </section>
 
-      <button type="button" [disabled]="submitting() || !selectedAddressId || !addresses().length || !canConfirm()"
+      @if (confirmAttempted && !validCpf()) {
+        <p role="alert">Informe um CPF válido para confirmar o pedido.</p>
+      }
+      <button type="button" [disabled]="submitting() || !selectedAddressId || !addresses().length || !canConfirm() || shipping() === null"
               (click)="confirmOrder()">
         {{ submitting() ? 'Confirmando pedido...' : 'Confirmar pedido' }}
       </button>

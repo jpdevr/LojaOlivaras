@@ -40,9 +40,15 @@ export interface OrderResponse {
   estimatedDeliveryAt: string | null;
   deliveredAt: string | null;
   totalGalleons: number;
+  shippingBrl: number;
   createdAt: string;
   address: OrderDeliveryAddress;
   items: OrderLine[];
+}
+
+export interface ShippingPolicy {
+  standard: number;
+  freeFrom: number;
 }
 
 export interface PaymentStatusResponse {
@@ -78,6 +84,10 @@ export class CheckoutService {
 
   listAddresses(): Observable<Address[]> {
     return this.http.get<Address[]>(`${this.checkoutUrl}/addresses`);
+  }
+
+  shipping(): Observable<ShippingPolicy> {
+    return this.http.get<ShippingPolicy>(`${this.checkoutUrl}/shipping`);
   }
 
   confirm(addressId: string, paymentMethod: PaymentMethod, cpf: string, itemIds: string[]): Observable<OrderResponse> {

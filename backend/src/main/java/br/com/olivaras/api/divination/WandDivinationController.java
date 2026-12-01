@@ -46,10 +46,20 @@ public class WandDivinationController {
         return divination.reveal(UUID.fromString(jwt.getSubject()), request.answers());
     }
 
+    @GetMapping("/archive")
+    public List<CatalogItemResponse> archive(@AuthenticationPrincipal Jwt jwt) {
+        return divination.archive(UUID.fromString(jwt.getSubject()));
+    }
+
+    @PostMapping("/{wandId}/restore")
+    public CatalogItemResponse restore(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID wandId) {
+        return divination.restore(UUID.fromString(jwt.getSubject()), wandId);
+    }
+
     @DeleteMapping("/{wandId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void destroy(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID wandId) {
-        divination.destroy(UUID.fromString(jwt.getSubject()), wandId);
+    public void archiveCurrent(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID wandId) {
+        divination.archiveCurrent(UUID.fromString(jwt.getSubject()), wandId);
     }
 
     public record Answers(@NotNull @Size(min = WandQuiz.QUESTION_COUNT, max = WandQuiz.QUESTION_COUNT)

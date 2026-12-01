@@ -197,3 +197,19 @@
   .divination-progress span { transition: none; }
   .divination-fog, .divination-art.just-revealed::after { animation: none; display: none; }
 }
+.divination-collection {
+  margin-top: 1rem;
+  padding: clamp(1rem, 4vw, 2rem);
+  color: var(--ink);
+  background: var(--paper-light);
+}
+.divination-collection ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.divination-collection li { min-width: 0; }
+.divination-collection li p { margin: .3rem 0; }

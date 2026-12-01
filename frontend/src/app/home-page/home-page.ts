@@ -5,12 +5,13 @@ import { AuthService } from '../core/auth.service';
 import { CatalogItem, CatalogService } from '../core/catalog.service';
 import { WishlistService } from '../core/wishlist.service';
 import { StoreNavigation } from '../shared/store-navigation';
+import { StoreIcon } from '../shared/store-icon';
 import { StoreWordmark } from '../shared/store-wordmark';
 import { WandCard } from '../shared/wand-card';
 
 @Component({
   selector: 'app-home-page',
-  imports: [StoreNavigation, StoreWordmark, RouterLink, WandCard],
+  imports: [StoreNavigation, StoreIcon, StoreWordmark, RouterLink, WandCard],
   templateUrl: './home-page.html',
 })
 export class HomePage {

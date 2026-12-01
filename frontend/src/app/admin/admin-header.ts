@@ -26,7 +26,7 @@ import { StoreWordmark } from '../shared/store-wordmark';
           <div class="store-links">
             <a class="store-nav-link etched-control" routerLink="/admin" routerLinkActive="active"
                ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: true }">
-              <app-store-icon name="orders" /> Vendas
+              <app-store-icon name="orders" /> Vendas e pedidos
             </a>
             <a class="store-nav-link etched-control" routerLink="/admin/estoque" routerLinkActive="active"
                ariaCurrentWhenActive="page">

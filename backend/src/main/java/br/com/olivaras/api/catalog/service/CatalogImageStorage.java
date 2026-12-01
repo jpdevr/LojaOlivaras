@@ -28,9 +28,15 @@ public class CatalogImageStorage {
     private static final String PUBLIC_PATH = "/lojaolivaras/api/catalogo/imagens/";
     private static final int MAX_SIDE = 4096;
     private final Path directory;
+    private final Path fixedDirectory;
 
-    public CatalogImageStorage(@Value("${app.catalog.image-directory}") String directory) {
+    public CatalogImageStorage(@Value("${app.catalog.image-directory}") String directory,
+                               @Value("${app.catalog.fixed-image-directory}") String fixedDirectory) {
         this.directory = Path.of(directory).toAbsolutePath().normalize();
+        Path projectAssets = Path.of("frontend/public/assets/wands");
+        Path defaultAssets = Files.isDirectory(projectAssets) ? projectAssets : Path.of("../").resolve(projectAssets);
+        this.fixedDirectory = (fixedDirectory.isBlank() ? defaultAssets : Path.of(fixedDirectory))
+                .toAbsolutePath().normalize();
     }
 
     public List<String> store(List<MultipartFile> images) {
@@ -76,7 +82,18 @@ public class CatalogImageStorage {
     }
 
     public Resource load(UUID id, String extension) {
-        Path path = directory.resolve(id + "." + extension);
+        return requireFile(directory.resolve(id + "." + extension));
+    }
+
+    public Resource loadFixed(String relativePath) {
+        Path path = fixedDirectory.resolve(relativePath).normalize();
+        if (!path.startsWith(fixedDirectory)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Imagem não encontrada");
+        }
+        return requireFile(path);
+    }
+
+    private Resource requireFile(Path path) {
         if (!Files.isRegularFile(path)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Imagem não encontrada");
         }

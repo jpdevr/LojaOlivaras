@@ -108,16 +108,24 @@ export class AuthPage {
 
   private handleError(error: unknown): void {
     if (error instanceof HttpErrorResponse) {
-      const apiMessage = error.error?.fieldErrors?.birthDate
-        ?? error.error?.fieldErrors?.password
-        ?? error.error?.message;
+      const fieldErrors: unknown = error.error?.fieldErrors;
+      const fields = fieldErrors && typeof fieldErrors === 'object'
+        ? Object.values(fieldErrors).filter((message): message is string => typeof message === 'string')
+        : [];
+      const apiMessage = fields.length ? [...new Set(fields)].join(' · ') : error.error?.message;
       this.errorMessage.set(typeof apiMessage === 'string'
         ? apiMessage
-        : 'Não foi possível concluir a solicitação. Confira os dados e tente novamente.');
+        : error.status === 401 ? 'E-mail ou senha inválidos.'
+          : 'Não foi possível concluir a solicitação. Confira os dados e tente novamente.');
     } else {
       this.errorMessage.set('Ocorreu um erro inesperado. Tente novamente.');
     }
     this.loading.set(false);
+  }
+
+  showInvalidForm(): void {
+    this.clearMessages();
+    this.errorMessage.set('Confira os campos destacados antes de continuar.');
   }
 
   private clearMessages(): void {

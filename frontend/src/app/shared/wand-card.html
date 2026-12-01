@@ -12,7 +12,7 @@
     <h2>
       <button class="wand-details-trigger" type="button" aria-haspopup="dialog" (click)="openDetails()">{{ item().name }}</button>
     </h2>
-    <p class="wand-product-price">{{ item().priceGalleons }} <span>galeões</span></p>
+    <p class="wand-product-price">{{ formatMoney(item().priceGalleons) }}</p>
     <app-wand-stock [stock]="item().stock" />
     <button class="add-to-cart-button etched-control" type="button" [disabled]="pendingCart() || !item().available"
             (click)="addToCart()">
@@ -23,4 +23,5 @@
       <p class="wand-action-status" role="status">{{ feedback }}</p>
     }
   </div>
+  @if (cartError(); as message) { <p role="alert">{{ message }}</p> }
 </article>

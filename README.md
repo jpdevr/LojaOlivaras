@@ -1,6 +1,6 @@
 # Magia Olivaras
 
-**Magia Olivaras** é uma loja acadêmica de varinhas. O repositório **LojaOlivaras** reúne a vitrine pública, a área do cliente e o painel administrativo. A moeda é o galeão. Pagamento e entrega são simulados.
+**Magia Olivaras** é uma loja acadêmica de varinhas. O repositório **LojaOlivaras** reúne a vitrine pública, a área do cliente e o painel administrativo. Os valores são em reais (BRL). Pagamento e entrega são simulados.
 
 ## Estrutura
 
@@ -80,19 +80,19 @@ O cadastro público cria contas `CUSTOMER`. Cadastre uma conta de teste separada
 ```powershell
 $dbUser = (docker compose exec -T db printenv POSTGRES_USER).Trim()
 $dbName = (docker compose exec -T db printenv POSTGRES_DB).Trim()
-$promotionSql = "UPDATE app_user SET role = 'ADMIN', token_version = token_version + 1, updated_at = now() WHERE lower(email) = 'admin@exemplo.com' AND active AND role = 'CUSTOMER' RETURNING email, role;"
+$promotionSql = "UPDATE app_user SET role = 'ADMIN', administrator_username = 'admin', token_version = token_version + 1, updated_at = now() WHERE lower(email) = 'admin@exemplo.com' AND active AND role = 'CUSTOMER' RETURNING email, role, administrator_username;"
 $promotionSql | docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U $dbUser -d $dbName
 ```
 
-Quando o resultado mostrar `ADMIN`, abra o [painel administrativo](http://localhost:4200/admin) e entre com as credenciais cadastradas. A promoção invalida sessões anteriores da conta.
+Quando o resultado mostrar `ADMIN`, abra o [painel administrativo](http://localhost:4200/admin) e entre com o usuário `admin` e a senha cadastrada. O nome de usuário é único e aceita letras minúsculas, números, pontos, hífens e sublinhados. O e-mail cadastrado também funciona. A promoção invalida sessões anteriores da conta.
 
 ## Fluxos de uso e regras de negócio
 
 ### Vitrine e catálogo
 
 - A página inicial e o catálogo são públicos. Visitantes podem pesquisar, abrir os detalhes de uma varinha e adicionar produtos ao carrinho.
-- O catálogo inclui produtos ativos da loja, com preço, estoque e detalhes. A busca considera nome, dono de referência e descrição. Os filtros da interface atuam sobre a página de resultados carregada. O modal usa características em comum para mostrar até três varinhas relacionadas.
-- Cada varinha do catálogo inicial tem três imagens locais, entregues com o Angular em `frontend/public/assets/wands/catalogo/`. O modal permite alternar entre elas. No PostgreSQL, `image_url` guarda o caminho da capa e `additional_image_urls` guarda os caminhos das demais imagens.
+- O catálogo inclui produtos ativos da loja, com preço, estoque e detalhes. A busca considera nome, dono de referência e descrição. A API filtra e ordena o catálogo inteiro antes de paginar. A ordenação combina nome e preço e permite configurar direção e prioridade. O modal mostra até três varinhas relacionadas por características em comum.
+- Cada varinha do catálogo inicial tem três imagens WebP. As imagens iniciais e as artes da adivinhação são copiadas para `/app/catalog-images` no contêiner da API e servidas pelo backend. No PostgreSQL, `image_url` guarda o caminho da capa e `additional_image_urls` guarda os caminhos das demais imagens.
 - A loja tem um tema padrão em dourado e pergaminho e quatro temas de casa. A escolha fica no navegador. O painel administrativo usa o tema padrão, sem névoa.
 
 ### Conta, endereços e favoritos
@@ -101,14 +101,14 @@ Quando o resultado mostrar `ADMIN`, abra o [painel administrativo](http://localh
 - Perfil, favoritos, adivinhação, checkout e pedidos exigem conta de cliente. Pelo perfil, o cliente edita nome e telefone e troca a senha após confirmar a atual. A troca invalida os tokens anteriores.
 - O primeiro endereço vira o padrão. O cliente pode escolher outro e a remoção do padrão promove um dos endereços restantes. O botão de CEP consulta o ViaCEP diretamente pelo navegador. O formulário também aceita preenchimento manual.
 - Favoritar o mesmo produto novamente mantém um único registro. Um produto esgotado pode continuar entre os favoritos, com a disponibilidade atual indicada.
-- A exclusão da conta pela API exige a senha atual. Ela desativa e anonimiza a conta e os dados de entrega dos pedidos, remove endereços, carrinho e favoritos e retira a varinha pessoal ativa. O histórico de compra fica preservado no banco.
+- A exclusão da conta pela API exige a senha atual. Ela desativa e anonimiza a conta, as varinhas pessoais e os dados de entrega dos pedidos e remove endereços, carrinho e favoritos. O histórico de compra fica preservado no banco.
 
 ### Carrinho, checkout e pedidos
 
 1. Adicione produtos ao carrinho. O carrinho de visitante fica no navegador. Ao entrar como cliente, a API transfere as unidades disponíveis para a conta. A transferência tem um identificador para aceitar reenvios sem duplicar itens.
-2. Selecione os itens que deseja comprar. O limite é de 99 unidades por produto, respeitando o estoque. A disponibilidade é verificada novamente na confirmação.
-3. No checkout, informe o CPF e selecione um endereço próprio e um meio de pagamento. O formulário e a API validam os dígitos verificadores do CPF. O servidor guarda os 11 dígitos no pedido, sem retorná-los na API, e apaga esse dado se a conta for excluída. Durante a confirmação, o servidor bloqueia o estoque, grava os preços e o endereço usados e retira do carrinho somente os itens comprados.
-4. Acompanhe o pagamento e a entrega em **Meus pedidos**. O pedido começa como `CONFIRMED` com pagamento `PENDING`. Após o prazo, o pagamento passa a `SIMULATED_APPROVED` e o pedido a `PROCESSING`. Um dia após a aprovação, o pedido vira `DELIVERED`. O backend verifica as transições a cada cinco segundos por padrão.
+2. Escolha a quantidade no modal de detalhes ou ajuste no carrinho. O botão do card adiciona uma unidade. O limite é de 99 unidades por produto, respeitando o estoque. O carrinho identifica cada produto com unidades em falta e pede confirmação antes de remover um item.
+3. No checkout, informe um CPF válido, o endereço e o meio de pagamento. O servidor guarda os 11 dígitos do CPF de forma privada e apaga esse dado se a conta for excluída. O frete padrão é R$ 15,00 e fica grátis a partir de R$ 150,00 em produtos. Na confirmação, a API verifica o estoque e calcula o total novamente, grava preços, frete e endereço e retira somente os itens comprados.
+4. Acompanhe o pagamento e a entrega em **Meus pedidos**. O pedido começa como `CONFIRMED` com pagamento `PENDING`. Após o prazo, o pagamento passa a `SIMULATED_APPROVED` e o pedido a `PROCESSING`. O administrador pode registrar o envio e a entrega. A simulação continua avançando pedidos em preparação ou enviados na data prevista.
 
 | Meio | Prazo de aprovação | Resultado na interface |
 | --- | --- | --- |
@@ -121,14 +121,15 @@ O QR code e o boleto são fictícios. As transições ilustram o processo de com
 ### Adivinhação
 
 - Entre como cliente e abra **Descubra sua varinha** na página inicial ou **Minha varinha** pelo menu da conta.
-- Dez respostas determinam madeira, núcleo, comprimento e flexibilidade. A combinação de madeira e núcleo escolhe uma de vinte artes. O cliente é o dono da varinha, com preço de sete galeões e estoque inicial de uma unidade.
-- Cada conta tem uma varinha pessoal ativa por vez. Ela pode ir para o carrinho do dono e fica fora do catálogo público. Repetir a revelação retorna a varinha ativa. Destruí-la retira a unidade do carrinho, preserva referências de pedidos anteriores e libera outro teste.
+- Dez respostas determinam madeira, núcleo, comprimento e flexibilidade. A combinação de madeira e núcleo escolhe uma de vinte artes. A varinha pessoal custa R$ 7,00 e pode ser comprada novamente, uma unidade por pedido.
+- Cada conta tem uma varinha pessoal ativa por vez. Use **Guardar e refazer teste** para arquivar a varinha, retirá-la do carrinho e liberar outro teste. A coleção permite restaurar uma varinha na ausência de outra ativa.
 
 ### Administração
 
-- **Vendas** mostra receita aprovada, varinhas vendidas, quantidade de pedidos, receita diária e pedidos recentes. A interface oferece 7, 30 e 90 dias. Receita e unidades usam a data de aprovação, pedidos usam a data de criação e o período segue o fuso de São Paulo.
-- **Estoque** permite pesquisar por nome, cadastrar varinhas e registrar entradas e retiradas. O cadastro publica a varinha na vitrine. Cada ajuste é serializado por produto, e a API rejeita retirada superior ao saldo. Varinhas pessoais são gerenciadas pelo cliente.
-- No cadastro de produto, selecione uma imagem de capa e, se quiser, mais duas fotos. O backend grava os arquivos no volume Docker `wand_images` e registra seus caminhos no PostgreSQL. Ao rodar a API diretamente, as fotos ficam em `./data/wand-images` a partir do diretório de execução. Use `WAND_IMAGE_DIRECTORY` para escolher outro diretório.
+- **Vendas** mostra pedidos, itens vendidos, faturamento e ticket médio por mês ou ano no fuso de São Paulo. Pedidos são contados pela criação. Faturamento, unidades e ticket médio consideram pagamentos aprovados. Os valores dos pedidos incluem o frete.
+- **Pedidos** podem ser consultados por número, nome do cliente ou destinatário, data e status. O painel permite atualizar o andamento, consultar o histórico de status e imprimir a etiqueta de envio em PDF.
+- **Estoque** mostra produtos ativos e ocultos em cards, com busca, filtros de disponibilidade e edição. O histórico registra cadastros, edições, ocultações, republicações e mudanças de saldo, inclusive baixas em compras. As movimentações ficam vinculadas ao produto. Ocultar um produto o retira da vitrine e preserva os pedidos.
+- O cadastro recebe nome, preço, descrição, estoque inicial e três imagens obrigatórias, com uma capa e duas fotos adicionais. O backend guarda uploads no volume Docker `wand_images`. Ao rodar a API diretamente, as fotos ficam em `./data/wand-images`. Use `WAND_IMAGE_DIRECTORY` para escolher outro diretório de upload e `WAND_FIXED_IMAGE_DIRECTORY` para apontar para as artes fixas, se necessário.
 
 ## Endpoints
 
@@ -156,11 +157,15 @@ Os caminhos são relativos a `http://localhost:8080`. Para testar rotas protegid
 | --- | --- | --- |
 | `POST` | `/lojaolivaras/api/auth/register` | `profileName`, `email`, `password`, `phone` e `birthDate` em `AAAA-MM-DD`. Cria a conta e retorna `201`. |
 | `POST` | `/lojaolivaras/api/auth/login` | `email` e `password`. Retorna `accessToken`, `tokenType`, `expiresIn` em segundos e `user`. |
+| `POST` | `/lojaolivaras/api/auth/admin/login` | `username` e `password`. Autentica contas administrativas. |
 | `GET` | `/lojaolivaras/api/catalogo/list-item` | Compras e consultas públicas usam o catálogo de varinhas ativas. `page=0`, `size=20` por padrão. `size` aceita de 1 a 100. |
-| `GET` | `/lojaolivaras/api/catalogo/search` | Busca por `q`, `wood` e/ou `core`, com a mesma paginação. |
+| `GET` | `/lojaolivaras/api/catalogo/search` | Busca por `q` e filtros `wood`, `core`, `flexibility`, `maker`, `canonTier`, `minPrice`, `maxPrice`, `onlyAvailable` e `exactAttributes`. Ordem por `sortBy=name\|price`, `nameDirection` e `priceDirection` (`ASC` ou `DESC`). |
+| `GET` | `/lojaolivaras/api/catalogo/filters` | Opções de madeira, núcleo, flexibilidade e fabricante. |
 | `GET` | `/lojaolivaras/api/catalogo/item-detail/{id}` | Detalhes e estoque de uma varinha pública. `imageUrls` lista as imagens na ordem de exibição. |
 | `GET` | `/lojaolivaras/api/catalogo/item-detail/{id}/related` | Até três varinhas relacionadas do catálogo. |
 | `GET` | `/lojaolivaras/api/catalogo/imagens/{id}.{extension}` | Exibe um arquivo local cadastrado pelo administrador. A extensão é `jpg` ou `png`. |
+| `GET` | `/lojaolivaras/api/catalogo/imagens/fixas/catalogo/{slug}/{number}.webp` | Foto do catálogo inicial. `number` vai de `01` a `03`. |
+| `GET` | `/lojaolivaras/api/catalogo/imagens/fixas/personalizadas/{name}.webp` | Arte de adivinhação identificada por `varinha-NN`. |
 
 ### Perfil e endereços
 
@@ -189,16 +194,19 @@ Para criar ou editar endereço, envie `recipient`, `zipCode`, `street`, `number`
 | `GET` | `/lojaolivaras/api/profile/wand-divination/questions` | Dez perguntas com quatro alternativas por pergunta. |
 | `GET` | `/lojaolivaras/api/profile/wand-divination` | Varinha pessoal atual ou `204` se ainda não houver uma. |
 | `POST` | `/lojaolivaras/api/profile/wand-divination` | `answers`, lista de dez índices de `0` a `3` na ordem das perguntas. Retorna a varinha pessoal. |
-| `DELETE` | `/lojaolivaras/api/profile/wand-divination/{wandId}` | Retira a própria varinha ativa e retorna `204`. |
+| `GET` | `/lojaolivaras/api/profile/wand-divination/archive` | Lista as varinhas pessoais guardadas. |
+| `POST` | `/lojaolivaras/api/profile/wand-divination/{wandId}/restore` | Recupera uma varinha guardada quando a conta não tem outra ativa. |
+| `DELETE` | `/lojaolivaras/api/profile/wand-divination/{wandId}` | Retira a varinha ativa e guarda na coleção. Retorna `204`. |
 
 ### Carrinho
 
 | Método | Rota | Entrada e resultado |
 | --- | --- | --- |
 | `GET` | `/lojaolivaras/api/cart/list` | Itens, disponibilidade e totais da conta. |
+| `GET` | `/lojaolivaras/api/cart/item-detail/{itemId}` | Detalhes de um produto do próprio carrinho, inclusive varinhas pessoais. |
 | `GET` | `/lojaolivaras/api/cart/total` | `totalGalleons` e `totalItems`. O Angular usa o total de unidades na navegação. |
 | `POST` | `/lojaolivaras/api/cart/add` | `itemId` e `quantity`. Adiciona ou soma unidades. |
-| `POST` | `/lojaolivaras/api/cart/merge` | `transferId` e `items`, lista com pares `itemId` e `quantity`. Retorna `skippedUnits`. |
+| `POST` | `/lojaolivaras/api/cart/merge` | `transferId` e `items`, lista com pares `itemId` e `quantity`. Retorna `skippedUnits` e `skippedItems`. |
 | `POST` | `/lojaolivaras/api/cart/update-quantity/{itemId}` | `quantity`. Substitui a quantidade de um produto no carrinho. |
 | `POST` | `/lojaolivaras/api/cart/remove` | `itemId`. Retira o produto do carrinho. |
 | `POST` | `/lojaolivaras/api/cart/clear` | Esvazia o carrinho. |
@@ -208,6 +216,7 @@ Para criar ou editar endereço, envie `recipient`, `zipCode`, `street`, `number`
 | Método | Rota | Entrada e resultado |
 | --- | --- | --- |
 | `GET` | `/lojaolivaras/api/checkout/addresses` | Lista endereços próprios para entrega usando a consulta do perfil. |
+| `GET` | `/lojaolivaras/api/checkout/shipping` | Regra de frete em reais com `standard` e `freeFrom`. |
 | `POST` | `/lojaolivaras/api/checkout/confirm` | `addressId`, `paymentMethod`, `cpf` com ou sem pontuação e `itemIds` opcional para seleção parcial. Sem `itemIds`, tenta comprar o carrinho inteiro. Cria o pedido e retorna `201`. |
 | `GET` | `/lojaolivaras/api/checkout/order/{id}` | Detalhes de pedido próprio, incluindo itens e endereço. |
 | `GET` | `/lojaolivaras/api/checkout/payment-status/{orderId}` | Estado, prazo e dados do pagamento. Inclui QR code em data URI para PIX pendente. |
@@ -219,19 +228,30 @@ Para criar ou editar endereço, envie `recipient`, `zipCode`, `street`, `number`
 
 | Método | Rota | Entrada e resultado |
 | --- | --- | --- |
-| `GET` | `/lojaolivaras/api/admin/sales` | Indicadores e pedidos recentes. `days=30` por padrão e aceita de 1 a 90. |
-| `GET` | `/lojaolivaras/api/admin/inventory` | Estoque em páginas de 20. Aceita `search` para buscar por nome e `page`. |
-| `POST` | `/lojaolivaras/api/admin/inventory` | Cadastra uma varinha por `multipart/form-data` e retorna `201`. |
+| `GET` | `/lojaolivaras/api/admin/sales` | Métricas com `period=MONTH` ou `YEAR`, `year` e `month`. Para clientes antigos, aceita `days` de 1 a 90. |
+| `GET` | `/lojaolivaras/api/admin/orders` | Pedidos paginados com `q`, `date` (AAAA-MM-DD), `status`, `page` e `sort` (`RECENT`, `OLDEST`, `TOTAL_HIGH`, `TOTAL_LOW`). |
+| `GET` | `/lojaolivaras/api/admin/orders/{id}` | Detalhes, itens, endereço e histórico do pedido. |
+| `PATCH` | `/lojaolivaras/api/admin/orders/{id}/status` | Aplica uma transição permitida de `status` e registra o evento. |
+| `GET` | `/lojaolivaras/api/admin/orders/{id}/shipping-label` | Etiqueta de envio em PDF. |
+| `GET` | `/lojaolivaras/api/admin/inventory` | Estoque paginado. Aceita `search`, `page`, `availability` (`ALL`, `AVAILABLE`, `LOW`, `OUT`, `HIDDEN`) e `sort` (`NAME`, `PRICE`, `STOCK`). |
+| `POST` | `/lojaolivaras/api/admin/inventory` | Cadastra uma varinha por `multipart/form-data`, com três imagens obrigatórias. Retorna `201`. |
+| `PUT` | `/lojaolivaras/api/admin/inventory/{id}` | Edita a mesma varinha por `multipart/form-data`. O envio de imagens substitui a galeria inteira. |
 | `PATCH` | `/lojaolivaras/api/admin/inventory/{id}/stock` | `change`, inteiro positivo para entrada ou negativo para retirada. Retorna o saldo atualizado. |
+| `PATCH` | `/lojaolivaras/api/admin/inventory/{id}/visibility` | `active` define se a varinha aparece na loja. |
+| `GET` | `/lojaolivaras/api/admin/inventory/history` | Até 100 movimentações recentes de produtos. |
+| `GET` | `/lojaolivaras/api/admin/inventory/{id}/history` | Até 100 movimentações recentes do produto. |
 
-A parte `product` deve ter tipo `application/json` e incluir `name`, `description`, `priceGalleons` e `stock`. Os campos opcionais são `wood`, `core`, `lengthInches`, `flexibility` e `maker`. Envie cada arquivo na parte `images` e coloque a capa primeiro. A API aceita de um a três arquivos PNG ou JPEG, com até 5 MB e 4096 × 4096 pixels por arquivo.
+Os campos monetários com sufixo `Galleons` mantêm o nome histórico por compatibilidade da API. Todos representam valores em BRL, com a mesma quantidade numérica registrada antes da atualização.
+
+A parte `product` deve ter tipo `application/json` e incluir `name`, `description`, `priceGalleons` e `stock`. Os campos opcionais são `wood`, `core`, `lengthInches`, `flexibility` e `maker`. No cadastro, envie os três arquivos na parte `images` e coloque a capa primeiro. Em uma edição, omita `images` para manter a galeria ou envie de um a três arquivos para substituí-la. Cada arquivo deve ser PNG ou JPEG, com até 5 MB e 4096 × 4096 pixels.
 
 ```powershell
 curl.exe "http://localhost:8080/lojaolivaras/api/admin/inventory" `
   -H "Authorization: Bearer $adminToken" `
   -F "product=@produto.json;type=application/json" `
   -F "images=@capa.png" `
-  -F "images=@detalhe.jpg"
+  -F "images=@detalhe.jpg" `
+  -F "images=@outro-angulo.jpg"
 ```
 
 ## Licença

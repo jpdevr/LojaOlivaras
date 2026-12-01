@@ -18,13 +18,15 @@ services:
 
   backend:
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
     restart: unless-stopped
     env_file:
       - .env
     environment:
       SERVER_PORT: 8080
       WAND_IMAGE_DIRECTORY: /app/wand-images
+      WAND_FIXED_IMAGE_DIRECTORY: /app/catalog-images
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-olivaras}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-olivaras}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD no .env}

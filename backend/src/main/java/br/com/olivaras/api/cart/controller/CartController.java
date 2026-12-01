@@ -6,6 +6,7 @@ import br.com.olivaras.api.cart.dto.GuestCartTransferRequest;
 import br.com.olivaras.api.cart.dto.RemoveCartItemRequest;
 import br.com.olivaras.api.cart.dto.UpdateCartQuantityRequest;
 import br.com.olivaras.api.cart.service.CartService;
+import br.com.olivaras.api.catalog.dto.CatalogItemResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -34,6 +35,12 @@ public class CartController {
     @Operation(summary = "Consulta itens e total do próprio carrinho")
     public CartResponse list(@AuthenticationPrincipal Jwt jwt) { return carts.get(userId(jwt)); }
 
+    @GetMapping("/item-detail/{itemId}")
+    @Operation(summary = "Consulta os detalhes de um produto do próprio carrinho")
+    public CatalogItemResponse detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID itemId) {
+        return carts.itemDetail(userId(jwt), itemId);
+    }
+
     @PostMapping("/add")
     @Operation(summary = "Adiciona item ou soma quantidade no carrinho")
     public CartResponse add(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody AddCartItemRequest request) {
@@ -42,9 +49,9 @@ public class CartController {
 
     @PostMapping("/merge")
     @Operation(summary = "Transfere os itens de visitante respeitando o estoque e aceitando reenvios")
-    public GuestCartTransferResponse merge(@AuthenticationPrincipal Jwt jwt,
-                                           @Valid @RequestBody GuestCartTransferRequest request) {
-        return new GuestCartTransferResponse(carts.transferGuestCart(userId(jwt), request));
+    public CartService.GuestCartTransfer merge(@AuthenticationPrincipal Jwt jwt,
+                                               @Valid @RequestBody GuestCartTransferRequest request) {
+        return carts.transferGuestCart(userId(jwt), request);
     }
 
     @PostMapping("/remove")
@@ -65,7 +72,7 @@ public class CartController {
     public CartResponse clear(@AuthenticationPrincipal Jwt jwt) { return carts.clear(userId(jwt)); }
 
     @GetMapping("/total")
-    @Operation(summary = "Consulta o total atual em galeões")
+    @Operation(summary = "Consulta o total atual em reais")
     public CartTotalResponse total(@AuthenticationPrincipal Jwt jwt) {
         CartResponse cart = carts.get(userId(jwt));
         return new CartTotalResponse(cart.totalGalleons(), cart.totalItems());
@@ -74,5 +81,4 @@ public class CartController {
     private UUID userId(Jwt jwt) { return UUID.fromString(jwt.getSubject()); }
 
     public record CartTotalResponse(BigDecimal totalGalleons, int totalItems) {}
-    public record GuestCartTransferResponse(int skippedUnits) {}
 }

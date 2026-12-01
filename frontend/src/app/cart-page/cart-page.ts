@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { Observable, finalize } from 'rxjs';
@@ -7,6 +7,8 @@ import { CartItem, CartResponse, CartService } from '../core/cart.service';
 import { StoreNavigation } from '../shared/store-navigation';
 import { WandImage } from '../shared/wand-image';
 import { apiErrorMessage } from '../core/api';
+import { WandDetailsService } from '../core/wand-details.service';
+import { formatBrl } from '../shared/money';
 
 @Component({
   selector: 'app-cart-page',
@@ -18,11 +20,16 @@ export class CartPage {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly details = inject(WandDetailsService);
+  private readonly removalDialog = viewChild.required<ElementRef<HTMLDialogElement>>('removalDialog');
   private readonly uncheckedIds = signal<ReadonlySet<string>>(new Set());
 
   readonly cart = signal<CartResponse | null>(null);
   readonly loading = signal(true);
   readonly errorMessage = signal<string | null>(null);
+  readonly notice = signal<string | null>(null);
+  readonly proposedRemoval = signal<CartItem | 'all' | null>(null);
+  readonly formatMoney = formatBrl;
   readonly working = signal(false);
   readonly isCustomer = computed(() => this.auth.getCurrentUser()()?.role === 'CUSTOMER');
   readonly transferNotice = this.cartService.transferNotice;
@@ -68,16 +75,35 @@ export class CartPage {
 
   changeQuantity(item: CartItem, delta: number): void {
     const quantity = item.quantity + delta;
+    if (quantity === 0) {
+      this.askToRemove(item);
+      return;
+    }
     if (quantity < 1 || quantity > 99) return;
     this.mutate(() => this.cartService.updateQuantity(item.itemId, quantity));
   }
 
-  remove(item: CartItem): void {
-    this.mutate(() => this.cartService.remove(item.itemId));
+  openDetails(item: CartItem): void {
+    this.details.openFromCart(item.itemId);
   }
 
-  clear(): void {
-    this.mutate(() => this.cartService.clear());
+  askToRemove(item: CartItem | 'all'): void {
+    if (this.working()) return;
+    this.proposedRemoval.set(item);
+    this.removalDialog().nativeElement.showModal();
+  }
+
+  cancelRemoval(): void {
+    this.removalDialog().nativeElement.close();
+  }
+
+  confirmRemoval(item: CartItem | 'all'): void {
+    this.cancelRemoval();
+    if (item === 'all') {
+      this.mutate(() => this.cartService.clear(), 'Carrinho esvaziado.');
+    } else {
+      this.mutate(() => this.cartService.remove(item.itemId), `${item.name} removida do carrinho.`);
+    }
   }
 
   retryTransfer(): void {
@@ -99,16 +125,18 @@ export class CartPage {
     });
   }
 
-  private mutate(request: () => Observable<CartResponse>): void {
+  private mutate(request: () => Observable<CartResponse>, notice?: string): void {
     if (this.working()) return;
     this.working.set(true);
     this.errorMessage.set(null);
+    this.notice.set(null);
     request().pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.working.set(false)),
     ).subscribe({
       next: (cart) => {
         this.cart.set(cart);
+        if (notice) this.notice.set(notice);
         const remainingIds = new Set(cart.items.map((item) => item.itemId));
         this.uncheckedIds.update((ids) => new Set([...ids].filter((id) => remainingIds.has(id))));
       },
