@@ -270,6 +270,166 @@ curl.exe "http://localhost:8080/lojaolivaras/api/admin/inventory" `
   -F "images=@outro-angulo.jpg"
 ```
 
+## Roteiro de validação manual no Postman
+
+Use uma instância local de demonstração. O roteiro cria contas, endereços, produtos e pedidos e movimenta o estoque. Os valores dos exemplos são fictícios.
+
+### Preparar o ambiente
+
+1. Crie um ambiente no Postman com a variável `apiBase` igual a `http://localhost:8080/lojaolivaras/api`. Nos exemplos, use a URL completa, como `{{apiBase}}/auth/register`. Em requisições `GET`, deixe **Body → none**.
+2. Em **Body → raw → JSON**, cole os corpos JSON indicados. Use **Params** para filtros de busca. Em rotas públicas, selecione **Authorization → No Auth**. Para rotas protegidas, selecione **Bearer Token** e informe `{{tokenA}}`, `{{tokenB}}` ou `{{tokenAdmin}}`, sem digitar o prefixo `Bearer`. [Autorização no Postman](https://learning.postman.com/docs/use/send-requests/authorization/authorization/) · [Corpo e parâmetros](https://learning.postman.com/docs/use/send-requests/create-requests/parameters/)
+3. Copie manualmente cada `accessToken` ou `id` da resposta para a variável indicada. Mantenha tokens e senhas somente nos valores locais do seu ambiente. Nos testes entre contas, confira qual token está selecionado antes de enviar.
+
+### 1. Cadastro, login e dados faltantes
+
+Envie `POST /auth/register` sem token. Guarde o `id` retornado como `userIdA`.
+
+```json
+{
+  "profileName": "Ana Postman",
+  "email": "ana@postman.example.invalid",
+  "password": "Postman-local-2026!",
+  "phone": "11987654321",
+  "birthDate": "1998-01-10"
+}
+```
+
+- Crie B com `profileName` igual a `Bruno Postman` e `email` igual a `bruno@postman.example.invalid`. As duas criações válidas devem retornar `201` e `role: CUSTOMER`. Se os e-mails já existirem, use dois inéditos e ajuste os logins.
+- Reenvie o cadastro com o e-mail de A. Espere `409`. Com outro e-mail, retire `birthDate`, envie `birthDate: "texto"` ou informe uma data correspondente a uma pessoa de 10 anos. Espere `400` em cada caso. Para conferir o limite, tente a data em que a pessoa completa 16 anos hoje e espere `400`. A data de nascimento deve ser anterior à data de 16 anos atrás no fuso de São Paulo.
+- Repita com nome vazio, e-mail inválido, telefone com letras e senha ausente, uma alteração por requisição. Espere `400`. Quando o formato da resposta tiver `fieldErrors`, confira o campo apontado.
+
+Envie `POST /auth/login` sem token, primeiro para A e depois para B, trocando o e-mail. Copie os tokens para `tokenA` e `tokenB`. Espere `200`. Reenvie com senha incorreta e espere `401`.
+
+```json
+{
+  "email": "ana@postman.example.invalid",
+  "password": "Postman-local-2026!"
+}
+```
+
+Use um administrador já configurado conforme a seção [Prepare o administrador no banco local](#5-prepare-o-administrador-no-banco-local). Envie `POST /auth/admin/login` sem token com o usuário e a senha desse admin e salve o `accessToken` como `tokenAdmin`. Espere `200` e `user.role: ADMIN`. Repita com o e-mail e a senha de A. Espere `401`.
+
+```json
+{
+  "username": "{{adminUsername}}",
+  "password": "{{adminPassword}}"
+}
+```
+
+### 2. Endereços e dados de outro cliente
+
+Envie `POST /profile/address/add` com `tokenA`. Espere `201` e salve o `id` como `addressA`. Repita com `tokenB` e um destinatário diferente para preparar o endereço B.
+
+```json
+{
+  "label": "Casa de teste",
+  "recipient": "Ana Postman",
+  "zipCode": "01310-100",
+  "street": "Rua de Teste",
+  "number": "100",
+  "district": "Centro",
+  "city": "São Paulo",
+  "state": "SP",
+  "defaultAddress": true
+}
+```
+
+1. Com `tokenA`, repita trocando `zipCode` por `"12A"`, `state` por `"SPX"` e omitindo `street`, separadamente. Espere `400`. Com `"number": "s/n"` e os demais campos válidos, espere `201`. Se a validação da entrega exigir existência de CEP e UF, experimente `"zipCode": "99999-999"` e `"state": "ZZ"`. Registre se a validação é apenas de formato ou também geográfica.
+2. Envie `GET /profile` como A e B e compare os IDs. Depois envie `GET /profile?userId={{userIdA}}` com `tokenB`. A resposta deve continuar vinculada a B. Use `GET /profile/address` para verificar que B só recebe seus próprios endereços.
+3. Com `tokenB`, envie `POST /profile/address/edit/{{addressA}}` com o JSON acima. Espere `404`, sem os dados de A na resposta. No checkout da etapa 4, B também tentará usar `addressA`.
+
+### 3. Cadastro de produto, fotos e publicação no catálogo
+
+Envie `POST /admin/inventory` com `tokenAdmin`. Em **Body → form-data**, use estas linhas. Para `product`, selecione **Text** e defina o **Content-Type da parte** como `application/json`. Se preferir, salve o JSON em um arquivo local e envie-o como **File** com o mesmo tipo de conteúdo. Deixe o Postman definir o `Content-Type` global de `multipart/form-data` com o boundary. [Como enviar form-data no Postman](https://learning.postman.com/docs/use/send-requests/create-requests/parameters/#form-data)
+
+| Chave | Tipo | Valor |
+| --- | --- | --- |
+| `product` | Text | JSON abaixo |
+| `images` | File | Imagem de capa em PNG ou JPEG |
+| `images` | File | Segunda imagem em PNG ou JPEG |
+| `images` | File | Terceira imagem em PNG ou JPEG |
+
+```json
+{
+  "name": "Varinha Postman d'Oliva",
+  "description": "Produto fictício para validar estoque e checkout.",
+  "priceGalleons": 65.50,
+  "stock": 1,
+  "wood": "Carvalho",
+  "core": "Pena de fênix",
+  "lengthInches": 12.5,
+  "flexibility": "Média",
+  "maker": "Ateliê de teste"
+}
+```
+
+- Antes da criação válida, envie versões com `"stock": "abc"`, `"stock": 1.5`, `"priceGalleons": "abc"`, preço ausente e apenas duas imagens, sempre isolando a alteração. Espere `400`. Experimente também um arquivo de texto no lugar de uma foto. Espere `400`. Confira em `GET /admin/inventory?search=Varinha%20Postman` que as tentativas rejeitadas não criaram produtos. Para avaliar se o tipo JSON é estrito, faça um envio separado com outro nome e troque o preço por `"65.50"` entre aspas. Registre se a API rejeita o texto ou o converte.
+- Com os dados válidos e três arquivos, espere `201` e guarde `id` como `itemId`. Confirme estoque `1` e três caminhos em `imageUrls`. Envie `GET /catalogo/item-detail/{{itemId}}` sem token. Espere `200` com o mesmo preço, estoque e galeria. Abra cada URL retornada com `GET` no mesmo host, usando o caminho completo da imagem. Espere `200` e `Content-Type` de imagem.
+- Para editar, envie `PUT /admin/inventory/{{itemId}}` com o mesmo formulário, alterando só a descrição em `product` e omitindo `images`. Espere `200`, o mesmo ID e a galeria original. Confirme a nova descrição no detalhe público.
+- Em `GET /catalogo/search` com `tokenA`, use `q` igual a `d'Oliva` em **Params**. Em `GET /admin/inventory` com `tokenAdmin`, use `search` com o mesmo valor. As duas buscas devem responder normalmente e encontrar o nome literal. Em `GET /admin/orders`, use `sort` igual a `QUALQUER` e espere `400`. A busca por apóstrofo e a rejeição da ordenação fora das opções verificam o comportamento das entradas. A conferência de proteção SQL também depende de revisar o uso de parâmetros vinculados nas consultas.
+- Com `tokenAdmin`, envie `PATCH /admin/inventory/{{itemId}}/visibility` com `{"active": false}`. Espere `200` e depois `404` em `GET /catalogo/item-detail/{{itemId}}`. Envie `{"active": true}` na mesma rota de visibilidade e confirme `200` no detalhe público. Essa verificação é da presença na vitrine. Use a etapa anterior para conferir a leitura pública das fotos.
+
+### 4. Compra condicionada ao estoque e acesso a pedidos
+
+Com `tokenA`, envie `POST /cart/add`. Use a varinha de estoque `1` cadastrada acima.
+
+```json
+{"itemId": "{{itemId}}", "quantity": 1}
+```
+
+1. Faça as tentativas inválidas antes de adicionar a unidade válida. Envie `quantity` como `"abc"`, `0` e `1.5`, em requisições separadas. O resultado esperado para quantidade que não é um inteiro positivo é `400`. Se alguma passar, consulte `GET /cart/list` para ver o valor gravado. Esvazie o carrinho descartável com `POST /cart/clear` antes de continuar. Com `quantity: 2` e estoque `1` espere `409`. Com `quantity: 1` espere `200`.
+2. Com `tokenAdmin`, envie `PATCH /admin/inventory/{{itemId}}/stock` com `{"change": -1}`. Confira saldo `0`. Uma segunda retirada idêntica deve retornar `409`. Com A, confirme que `GET /cart/list` indica o item como indisponível.
+3. Com `tokenA`, envie `POST /checkout/confirm` com o corpo abaixo. Sem estoque, espere `409` e confira que não foi criado um pedido. Reponha uma unidade com `PATCH /admin/inventory/{{itemId}}/stock` e corpo `{"change": 1}` usando o admin. Confira o novo saldo no detalhe público.
+4. No mesmo checkout, omita `cpf` e depois use `"cpf": "11111111111"`. Espere `400`. Volte ao CPF de teste abaixo, espere `201` e salve o `id` como `orderIdA`. Confirme que o produto saiu do carrinho, o estoque voltou para `0` e o total inclui o frete informado pela API.
+
+```json
+{
+  "addressId": "{{addressA}}",
+  "paymentMethod": "PIX",
+  "cpf": "52998224725",
+  "itemIds": ["{{itemId}}"]
+}
+```
+
+5. Com `tokenB`, adicione ao carrinho outra varinha disponível obtida em `GET /catalogo/list-item`. Envie o mesmo JSON de checkout, substituindo `itemIds` pelo ID dessa varinha, mas mantendo `addressA`. Espere `404`.
+6. Com `tokenA`, envie `GET /checkout/order/{{orderIdA}}` e `GET /checkout/payment-status/{{orderIdA}}`. Espere `200`. Repita ambas com `tokenB` e espere `404`. A rota `GET /checkout/order/{{orderIdA}}/boleto` também deve retornar `404` para B antes de verificar o meio de pagamento. Em `GET /profile/orders`, confirme que o pedido aparece para A e fica fora da lista de B. As chamadas `GET` usam corpo vazio.
+
+### 5. Permissões e exposição de dados
+
+| Requisição | Sessão | Resultado esperado |
+| --- | --- | --- |
+| `GET /admin/sales?period=MONTH` | Sem token ou com token inválido | `401` |
+| `GET /admin/orders`, `GET /admin/orders/{{orderIdA}}`, `GET /admin/inventory` e `GET /admin/inventory/history` | `tokenA` | `403` em cada rota |
+| `POST /admin/inventory` com o formulário da etapa 3 | `tokenA` | `403` e nenhum produto novo |
+| `POST /cart/add` com o corpo da etapa 4 | `tokenAdmin` | `403` |
+| `POST /checkout/confirm` com o corpo da etapa 4 | `tokenAdmin` | `403` e nenhum pedido novo |
+| `GET /admin/sales?period=MONTH`, `GET /admin/orders` e `GET /admin/inventory` | `tokenAdmin` | `200` em cada rota |
+
+Compare **Body** e **Headers** das respostas válidas e inválidas. Senha, hash de senha e segredos do servidor devem ficar fora das respostas. O token aparece no login. A senha vai no corpo do login e o CPF vai no corpo do checkout, portanto deixe esses valores fora da URL e das capturas da apresentação. Confira se o CPF, com ou sem pontuação, fica fora das respostas de pedido, pagamento, histórico e confirmação, inclusive no admin.
+
+Em `GET /admin/orders`, confira que o admin recebe apenas dados de resumo, como número, nome do cliente ou destinatário, data e situação. Em `GET /admin/orders/{{orderIdA}}`, confirme que o endereço de envio aparece para o admin. Em `GET /catalogo/item-detail/{{itemId}}` sem token, procure somente dados do produto. Em respostas de erro, confira se o corpo fica restrito à mensagem de erro e aos campos de validação, sem dados de outra conta, instruções SQL ou rastros de execução.
+
+### 6. Históricos, etiqueta e validação de endereço
+
+- Com `tokenAdmin`, envie `GET /admin/inventory/{{itemId}}/history` e `GET /admin/inventory/history`. Compare `event`, `productId`, `stockBefore`, `stockAfter` e data com os passos de cadastro, ajuste e compra. Procure `CREATED`, `ADJUSTMENT` e `STOCK`. Confirme que uma retirada rejeitada não registrou movimento.
+- Com o admin, acompanhe `GET /admin/orders/{{orderIdA}}` durante os cinco minutos após a compra. Confira mudanças em `history`, com estado anterior, novo estado, origem e horário. Para testar mudança manual com calma, use um pedido aprovado do seed e escolha um status presente em `allowedStatuses`. Envie `PATCH /admin/orders/{{id}}/status` com `{"status": "SHIPPED"}` quando `SHIPPED` estiver entre as opções. Espere `200` e um evento `ADMIN`. Repetir o mesmo status não deve duplicar o evento. Uma transição incompatível deve retornar `409`.
+- Com `tokenAdmin`, envie `GET /admin/orders/{{orderIdA}}/shipping-label`. Espere `200`, `Content-Type: application/pdf`, `Cache-Control: no-store` e um arquivo `etiqueta-<id>.pdf`. Salve pelo menu da resposta e confira número do pedido, destinatário, rua, número, bairro, cidade, UF e CEP. Compare com `address` no detalhe administrativo. Confira que CPF e credenciais estão ausentes. Repita sem token e com `tokenA`. Espere `401` e `403`, respectivamente. Use um UUID válido inexistente e espere `404`. [Como salvar uma resposta](https://learning.postman.com/docs/use/send-requests/response-data/responses/#saving-responses)
+- Por último, se estiver usando a conta descartável A, envie `POST /profile/deleteaccount` com `tokenA` e corpo `{"currentPassword": "Postman-local-2026!"}`. Espere `204`. Com o admin, confira `shippingAvailable: false` no pedido e `409` ao solicitar a etiqueta. O token antigo de A deve receber `401` em `GET /profile`.
+
+### 7. Desempenho da API
+
+Com o mesmo banco e os mesmos filtros, envie cada requisição abaixo uma vez após iniciar a API. Anote esse tempo. Depois repita cinco vezes, uma chamada por vez. Registre código HTTP, tempo mediano e maior tempo em **Response time**, além do tamanho da resposta. Use o mesmo ambiente ao comparar resultados. [Tempo e tamanho da resposta no Postman](https://learning.postman.com/docs/use/send-requests/response-data/responses/#response-time)
+
+| Requisição | Sessão |
+| --- | --- |
+| `GET /catalogo/list-item?page=0&size=20` | Sem token |
+| `GET /catalogo/search?q=Ron&page=0&size=20` | Sem token |
+| `GET /profile/orders?page=0&size=20` | Cliente ativo |
+| `GET /admin/sales?period=MONTH` e `GET /admin/sales?period=YEAR` | Admin |
+| `GET /admin/orders?page=0` e `GET /admin/inventory?page=0` | Admin |
+
+Os tempos do Postman são da API. Se a navegação continuar lenta com a API respondendo rápido, registre separadamente o carregamento e a renderização no navegador.
+
 ## Licença
 
 O código usa a [licença MIT](LICENSE). As licenças das fontes ficam em [`frontend/public/assets/fonts/`](frontend/public/assets/fonts/).
